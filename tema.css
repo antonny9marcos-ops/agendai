@@ -194,3 +194,8 @@ h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight
  #auth .card{box-shadow:none;border:1px solid var(--line)}
  .opt,.slots .opt,input,select,textarea{color:var(--ink)}
 }
+
+/* caixinha de aceite (LGPD) */
+.chk{display:flex!important;gap:10px;align-items:flex-start;font-weight:500!important;font-size:15px;line-height:1.45;cursor:pointer;color:var(--ink)}
+.chk input{width:22px!important;height:22px!important;min-height:0!important;flex:none;margin:1px 0 0;accent-color:var(--action);padding:0}
+.lgpd{font-size:13px;line-height:1.45;margin:10px 0 0}

@@ -156,7 +156,7 @@ async function carregarTudo() {
   S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id }));
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
-  S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '' }));
+  S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '' }));
   S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, lemb: a.lembrete_em, conf: a.confirmado_em }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
@@ -472,7 +472,9 @@ function renderPub() {
   ${s ? `<h3>2. Com quem?</h3><div class="opts"><button class="opt ${P.pro === 'any' ? 'on' : ''}" data-act="ppro" data-id="any"><b>Qualquer profissional</b><small>primeiro horário livre</small></button>${P.pros.map(p => `<button class="opt ${P.pro === p.id ? 'on' : ''}" data-act="ppro" data-id="${p.id}"><b>${esc(p.nome)}</b></button>`).join('')}</div>
   <h3>3. Escolha o dia</h3><div class="days">${dias.map(d => `<button class="opt ${P.data === d ? 'on' : ''}" data-act="pdata" data-id="${d}"><small>${DOW[parse(d).getDay()]}</small><b>${dBR(d)}</b></button>`).join('')}</div>` : ''}
   ${s && P.data ? `<h3>4. Horários livres</h3>${P.carregandoSlots ? '<p class="mut">Buscando horários…</p>' : P.slots.length ? `<div class="slots">${P.slots.map(h => `<button class="opt ${P.hora === h ? 'on' : ''}" data-act="phora" data-id="${h}">${h}</button>`).join('')}</div>` : '<p class="mut">Sem horários livres neste dia. Escolha outro.</p>'}` : ''}
-  ${P.hora ? `<h3>5. Seus dados</h3><form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
+  ${P.hora ? `<h3>5. Seus dados</h3><form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div>
+  <label class="chk" style="margin-top:14px"><input type="checkbox" name="aceite"> <span>Quero receber pelo WhatsApp avisos de retorno e promoções de ${esc(P.neg.nome)}. Posso cancelar quando quiser respondendo SAIR.</span></label>
+  <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
 }
 
 /* ================= modais ================= */
@@ -501,6 +503,8 @@ function mCli(id) {
   <form data-form="cli" data-id="${id || ''}"><div class="grid2"><div><label for="c-nome">Nome</label><input id="c-nome" name="nome" required value="${esc(c.nome)}"></div><div><label for="c-tel">WhatsApp</label><input id="c-tel" name="tel" inputmode="tel" value="${esc(c.tel)}"></div><div><label for="c-nasc">Aniversário</label><input id="c-nasc" type="date" name="nasc" value="${esc(c.nasc)}"></div></div>
   <label for="c-ficha">${seg().ficha}</label><textarea id="c-ficha" name="ficha" placeholder="Alergias, preferências, observações importantes">${esc(c.ficha)}</textarea>
   <label for="c-notas">Anotações</label><textarea id="c-notas" name="notas" style="min-height:60px">${esc(c.notas)}</textarea>
+  <label class="chk" style="margin-top:14px"><input type="checkbox" name="avisos" ${c.av ? 'checked' : ''}> <span>Aceitou receber avisos de retorno e promoções pelo WhatsApp</span></label>
+  <p class="mut" style="font-size:13px;margin:4px 0 0">${c.av && c.avEm ? `Aceite registrado em ${dBR(c.avEm.slice(0, 10))}/${c.avEm.slice(2, 4)} ${c.avOrig === 'link' ? 'pelo link de agendamento' : 'no app'}.` : 'Só marque se a pessoa concordou. Sem aceite, mande apenas lembretes do horário marcado.'}</p>
   ${s && s.as.length ? `<h3 style="margin-top:16px">Histórico</h3>${[...s.as].sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora)).slice(0, 8).map(a => `<div class="row"><span class="t">${dBR(a.data)}</span><div class="g">${esc(byId('servicos', a.srv)?.nome)}<small>${esc(byId('equipe', a.pro)?.nome)}</small></div><span class="chip ${a.status}">${ST[a.status]}</span></div>`).join('')}` : ''}
   ${foot(id && gestor() ? 'delcli' : '')}</form>`);
 }
@@ -673,6 +677,8 @@ const F = {
   async falta(v, id) { close(); await upAg(id, { status: 'falta', multa: +v.multa || 0, multa_paga: false }, 'Falta registrada'); },
   async cli(v, id) {
     const d = { nome: v.nome.trim(), telefone: digits(v.tel) || null, nascimento: v.nasc || null, ficha: v.ficha, notas: v.notas };
+    const antes = id ? byId('clientes', id)?.av : false, agora = !!v.avisos;
+    if (agora !== antes) Object.assign(d, agora ? { aceita_avisos: true, aceite_avisos_em: new Date().toISOString(), aceite_avisos_origem: 'app' } : { aceita_avisos: false, aceite_avisos_em: null, aceite_avisos_origem: null });
     const ok = id ? await q(db.from('clientes').update(d).eq('id', id)) : await q(db.from('clientes').insert({ ...d, negocio_id: S.biz.id }));
     if (ok) { close(); await recarregar(); }
   },
@@ -707,7 +713,7 @@ const F = {
   },
   async pub(v, _id, f) {
     const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Confirmando…';
-    const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro });
+    const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro, p_aceite: !!v.aceite });
     if (error) { toast(erroMsg(error)); btn.disabled = false; await pubSlots(); return; }
     P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, data: P.data, hora: P.hora, nome: v.nome.trim() };
     renderPub(); scrollTo(0, 0);
