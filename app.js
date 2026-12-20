@@ -96,17 +96,41 @@ async function prepararLogo(file) {
   if (file.size > 10e6) throw new Error('Imagem muito grande: use uma de até 10 MB');
   const url = URL.createObjectURL(file), img = new Image(); img.src = url;
   try { await img.decode(); } catch (e) { throw new Error('Não consegui abrir essa imagem. Tente PNG ou JPG.'); } finally { URL.revokeObjectURL(url); }
-  const w = img.naturalWidth || 512, h = img.naturalHeight || 512;
-  // amostra pequena para decidir o fundo
-  const a = document.createElement('canvas'); a.width = a.height = 32; const ax = a.getContext('2d', { willReadFrequently: true }); ax.drawImage(img, 0, 0, 32, 32);
-  const px = ax.getImageData(0, 0, 32, 32).data; let lum = 0, n = 0, transp = 0;
-  for (let i = 0; i < px.length; i += 4) { if (px[i + 3] < 128) { transp++; continue; } lum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255; n++; }
-  let fundo = '#ffffff', escala = 0.64;
-  if (transp < 8) { const c = px.slice(0, 3); fundo = `rgb(${c[0]},${c[1]},${c[2]})`; escala = 0.8; }   // imagem com fundo próprio: continua o fundo dela
-  else if (n && lum / n > 0.82) fundo = '#1c1917';                                                      // logo clara sem fundo: fundo escuro
-  const M = 512, k = Math.min(M * escala / w, M * escala / h), dw = w * k, dh = h * k;
-  const cv = document.createElement('canvas'); cv.width = cv.height = M; const cx = cv.getContext('2d');
-  cx.fillStyle = fundo; cx.fillRect(0, 0, M, M); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, (M - dw) / 2, (M - dh) / 2, dw, dh);
+  // 1. desenha num tamanho de trabalho e descobre o fundo (cantos transparentes ou de uma cor só)
+  const k0 = Math.min(1, 1024 / Math.max(img.naturalWidth || 512, img.naturalHeight || 512));
+  const W = Math.max(1, Math.round((img.naturalWidth || 512) * k0)), H = Math.max(1, Math.round((img.naturalHeight || 512) * k0));
+  const src = document.createElement('canvas'); src.width = W; src.height = H;
+  const sx = src.getContext('2d', { willReadFrequently: true }); sx.drawImage(img, 0, 0, W, H);
+  const px = sx.getImageData(0, 0, W, H).data, at = (x, y) => (y * W + x) * 4;
+  const cantos = [at(0, 0), at(W - 1, 0), at(0, H - 1), at(W - 1, H - 1)];
+  const transparente = cantos.every(i => px[i + 3] < 40);
+  const cor = cantos.reduce((a, i) => [a[0] + px[i] / 4, a[1] + px[i + 1] / 4, a[2] + px[i + 2] / 4], [0, 0, 0]);
+  const dist = (i, c) => Math.abs(px[i] - c[0]) + Math.abs(px[i + 1] - c[1]) + Math.abs(px[i + 2] - c[2]);
+  const fundoUniforme = !transparente && cantos.every(i => dist(i, cor) < 40);
+  const ehFundo = i => px[i + 3] < 40 || (fundoUniforme && dist(i, cor) < 40);
+  // 2. recorta a sobra em volta do desenho, para centralizar pelo desenho e não pela imagem
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!ehFundo(at(x, y))) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  let cheio = 0, lum = 0, nl = 0;
+  for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) { const i = at(x, y); if (!ehFundo(i)) { cheio++; lum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255; nl++; } }
+  const cobertura = cheio / (Math.ceil(bw / 2) * Math.ceil(bh / 2));
+  // 3. monta o ícone quadrado
+  const M = 512, cv = document.createElement('canvas'); cv.width = cv.height = M; const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high';
+  const quaseQuadrado = Math.max(bw, bh) / Math.min(bw, bh) < 1.25;
+  if (cobertura > 0.88 && quaseQuadrado) {
+    // o desenho já é um bloco cheio (ex.: quadrado rosa com a logo dentro): ocupa o ícone todo
+    const meio = at(x0 + Math.round(bw / 2), Math.min(y1, y0 + Math.max(2, Math.round(bh * 0.06))));
+    cx.fillStyle = `rgb(${px[meio]},${px[meio + 1]},${px[meio + 2]})`; cx.fillRect(0, 0, M, M);
+    const lado = Math.min(bw, bh) * 0.94, ox = x0 + (bw - lado) / 2, oy = y0 + (bh - lado) / 2;   // corta um pouquinho das bordas arredondadas
+    cx.drawImage(src, ox, oy, lado, lado, 0, 0, M, M);
+  } else {
+    const fundo = fundoUniforme ? `rgb(${cor.map(Math.round).join(',')})` : nl && lum / nl > 0.82 ? '#1c1917' : '#ffffff';
+    const esc2 = Math.min(M * 0.68 / bw, M * 0.68 / bh), dw = bw * esc2, dh = bh * esc2;
+    cx.fillStyle = fundo; cx.fillRect(0, 0, M, M);
+    cx.drawImage(src, x0, y0, bw, bh, (M - dw) / 2, (M - dh) / 2, dw, dh);
+  }
   return await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('Não consegui preparar a imagem')), 'image/png'));
 }
 const caminhoLogo = u => (u || '').split('/object/public/logos/')[1]?.split('?')[0] || '';

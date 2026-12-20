@@ -1,6 +1,6 @@
 // Service worker simples: guarda os arquivos do app para abrir mais rápido.
 // Sempre tenta a versão nova da internet primeiro; os dados vêm do Supabase.
-const CACHE = 'agendai-v13';
+const CACHE = 'agendai-v14';
 const ARQUIVOS = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './logo.svg', './tema.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
