@@ -1,0 +1,33 @@
+# Agendaí — app conectado ao Supabase
+
+Arquivos:
+- `index.html` — telas e visual
+- `app.js` — lógica do app (login, agenda, clientes, financeiro, link público)
+- `config.js` — endereço e chave pública do seu Supabase (já preenchidos)
+
+## No ar pelo GitHub Pages
+1. No repositório: **Settings → Pages**.
+2. Em *Build and deployment*: Source **Deploy from a branch**, Branch **main**, pasta **/ (root)**, **Save**.
+3. Em 1–2 minutos o site fica em `https://antonny9marcos-ops.github.io/agendai/`.
+
+Para atualizar o site, basta enviar mudanças para a branch `main`.
+
+## Instalar no celular
+Abra o site no celular e use **Adicionar à tela inicial** (Android: menu do Chrome; iPhone: botão Compartilhar do Safari).
+
+## Ajustar o Supabase depois de publicar
+Em **Authentication → URL Configuration**:
+- **Site URL**: o endereço do seu site (`https://antonny9marcos-ops.github.io/agendai/`)
+- **Redirect URLs**: adicione o mesmo endereço
+
+Assim os e-mails de confirmação e de "esqueci a senha" levam para o seu site.
+
+## Como usar
+- Abra o site, clique em **Criar conta**, depois crie o negócio.
+- O link de agendamento dos clientes é `SEU-SITE/?agendar=nome-do-negocio`
+  (aparece no Painel e em Ajustes, com botão de copiar).
+
+## Testar no computador antes de publicar
+O app precisa ser aberto por um servidor (não funciona com duplo clique no arquivo).
+Na pasta, rode `python -m http.server 8000` e abra http://localhost:8000.
+Adicione `http://localhost:8000` nas Redirect URLs do Supabase se for testar cadastro.
