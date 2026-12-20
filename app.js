@@ -251,18 +251,93 @@ function vPainel() {
       <div><div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>
       <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div></div></div>`;
   }
+  const D = dash();
+  const delta = (x, y) => { if (!y) return x ? '<small class="up">primeiro mês com dados</small>' : ''; const d = Math.round((x - y) / y * 100); return `<small class="${d >= 0 ? 'up' : 'down'}" title="Comparado com os dias 1 a ${D.diaHoje} de ${MES[D.mesAnt]}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}% vs 1–${D.diaHoje} ${MES[D.mesAnt].slice(0, 3)}</small>`; };
+  const curto = v => v >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : brl(v);
+  const colunas = (vals, labels, hi, fmtv, parcial = -1) => { const mx = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals)); return `<div class="vb">${vals.map((v, i) => `<div class="c">${(i === top || i === hi) && v ? `<em>${curto(v)}</em>` : ''}<i class="${i === hi ? 'hi' : ''} ${i === parcial ? 'parcial' : ''}" style="height:${Math.max(v ? 3 : 0, v / mx * 100)}%" tabindex="0" data-tip="${labels[i]}: ${fmtv(v)}" aria-label="${labels[i]}: ${fmtv(v)}"></i><span>${labels[i]}</span></div>`).join('')}</div>`; };
+  const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
   return head(`Olá, ${esc(S.biz.nome)}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
-    (S.biz.status === 'teste' ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
-    (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s.</p></div>` : '') +
-    `<div class="kpis">
-   <div class="kpi"><span>Atendimentos hoje</span><b>${hj.length}</b><small>${hj.filter(a => a.status === 'marcado').length} ainda por atender</small></div>
-   <div class="kpi"><span>Faturamento em ${MES[+mm - 1]}</span><b>${brl(f.rec)}</b><small>Meta ${brl(S.meta)}</small><div class="meter"><i style="width:${pct}%"></i></div></div>
-   <div class="kpi"><span>Lucro do mês</span><b>${brl(f.lucro)}</b><small>após despesas e comissões</small></div>
-   <div class="kpi"><span>Faltas no mês</span><b>${f.faltas}</b><small>${f.ags.length ? Math.round(f.faltas / f.ags.length * 100) : 0}% dos agendamentos</small></div>
+    (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
+    (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
+    `<h2 class="sec">${MES[+mm - 1][0].toUpperCase() + MES[+mm - 1].slice(1)} até hoje</h2>
+  <div class="kpis">
+   <div class="kpi"><span>Faturamento</span><b>${brl(D.rec)}</b>${delta(D.rec, D.recAnt)}<div class="meter" title="Meta ${brl(S.meta)}"><i style="width:${pct}%"></i></div><small>${S.meta ? `${pct}% da meta de ${brl(S.meta)}` : '<a href="#financeiro">Definir meta do mês</a>'}</small></div>
+   <div class="kpi"><span>Ticket médio</span><b>${brl(D.ticket)}</b>${delta(D.ticket, D.ticketAnt)}<small>quanto cada atendimento rende</small></div>
+   <div class="kpi"><span>Atendimentos</span><b>${D.n}</b>${delta(D.n, D.nAnt)}<small>${D.cliNovos} ${seg().cli.toLowerCase()}${D.cliNovos === 1 ? '' : 's'} novo${D.cliNovos === 1 ? '' : 's'} · ${D.cliVoltaram} voltaram</small></div>
+   <div class="kpi"><span>Lucro do mês</span><b style="color:${f.lucro < 0 ? 'var(--red)' : 'inherit'}">${brl(f.lucro)}</b><small>faturamento menos despesas e comissões</small></div>
   </div>
+  <div class="kpis">
+   <div class="kpi"><span>Previsão para o mês</span><b>${brl(D.projecao)}</b><small>${brl(D.previsto)} já marcados até dia ${D.ultimoDia}</small></div>
+   <div class="kpi"><span>A receber</span><b style="color:${D.aReceber ? 'var(--red)' : 'inherit'}">${brl(D.aReceber)}</b><small>${D.aReceberN ? `${D.aReceberN} atendimento${D.aReceberN > 1 ? 's' : ''} ou multa${D.aReceberN > 1 ? 's' : ''} sem pagamento` : 'nada pendente'}</small></div>
+   <div class="kpi"><span>Ocupação da agenda</span><b>${D.ocup}%</b><div class="meter"><i style="width:${Math.min(100, D.ocup)}%;background:var(--sl)"></i></div><small>das horas disponíveis no mês</small></div>
+   <div class="kpi"><span>Faltas</span><b>${f.faltas}</b><small>${D.perdido ? `${brl(D.perdido)} deixaram de entrar` : 'nenhum prejuízo com faltas'}</small></div>
+  </div>
+  ${D.dicas.length ? `<div class="box dicas"><h3>O que os números dizem</h3>${D.dicas.map(t => `<p>${t}</p>`).join('')}</div>` : ''}
+  <div class="cols"><div class="box"><h3>Faturamento dos últimos 6 meses</h3>${D.m6.some(x => x.v) ? colunas(D.m6.map(x => x.v), D.m6.map(x => x.l), -1, brl, 5) + '<p class="mut nota">A barra clara é o mês atual, que ainda não terminou.</p>' : semDados}</div>
+  <div class="box"><h3>Dias mais fortes</h3>${D.dow.some(v => v) ? colunas(D.dow, DOW, D.dow.indexOf(Math.max(...D.dow)), brl) + '<p class="mut nota">Faturamento por dia da semana nos últimos 90 dias.</p>' : semDados}</div></div>
   <div class="cols"><div class="box"><h3>Próximos atendimentos <a class="btn s" href="#agenda">Abrir agenda</a></h3>${prox.length ? prox.map(rowAg).join('') : '<p class="mut">Nenhum horário marcado. Compartilhe seu link de agendamento.</p>'}</div>
-  <div><div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div><a class="btn s" target="_blank" rel="noopener" href="${wa(c.tel, `Feliz aniversário, ${c.nome.split(' ')[0]}! A equipe ${S.biz.nome} deseja um dia incrível.`)}">Parabenizar</a></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>
-  <div class="box"><h3>Seu link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><div class="acts"><a class="btn p s" href="${esc(linkPublico())}" target="_blank" rel="noopener">Abrir</a><button class="btn s" data-act="copylink">Copiar link</button></div></div></div></div>`;
+  <div class="box"><h3>Chame de volta</h3><p class="mut" style="margin-top:0;font-size:14px">${seg().cli}s que não aparecem há mais de ${D.diasSumido} dias e não têm horário marcado.</p>${D.sumidos.length ? D.sumidos.map(x => `<div class="row"><div class="g"><b>${esc(x.c.nome)}</b><small>última visita ${dBR(x.ult)}/${x.ult.slice(2, 4)} · ${brl(x.tot)} no total</small></div>${x.c.tel ? `<a class="btn s" target="_blank" rel="noopener" href="${wa(x.c.tel, `Oi, ${x.c.nome.split(' ')[0]}! Sentimos sua falta aqui em ${S.biz.nome}. Que tal marcar um horário? É só escolher por aqui: ${linkPublico()}`)}">Chamar</a>` : ''}</div>`).join('') : '<p class="mut">Ninguém sumido por enquanto.</p>'}${D.retornoBase ? `<p class="mut nota">${D.retornoPct}% dos ${seg().cli.toLowerCase()}s novos dos últimos meses voltaram uma segunda vez (${D.retornoSim} de ${D.retornoBase}).</p>` : ''}</div></div>
+  <div class="cols"><div class="box"><h3>Serviços que mais faturam no mês</h3>${D.porS.length ? `<div class="bars">${D.porS.map(x => `<div class="br"><span>${esc(x.s.nome)}</span><div><i style="width:${x.v / D.porS[0].v * 100}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div>` : semDados}</div>
+  ${S.equipe.length > 1 ? `<div class="box"><h3>Equipe no mês</h3><div class="bars">${D.porP.map(x => `<div class="br"><span>${esc(x.p.nome)}</span><div><i style="width:${D.porP[0].v ? x.v / D.porP[0].v * 100 : 0}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div><p class="mut nota">Atendimentos concluídos e pagos. Comissões na tela <a href="#equipe">Equipe</a>.</p></div>` : `<div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div><a class="btn s" target="_blank" rel="noopener" href="${wa(c.tel, `Feliz aniversário, ${c.nome.split(' ')[0]}! A equipe ${S.biz.nome} deseja um dia incrível.`)}">Parabenizar</a></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>`}</div>
+  <div class="cols">${S.equipe.length > 1 ? `<div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div><a class="btn s" target="_blank" rel="noopener" href="${wa(c.tel, `Feliz aniversário, ${c.nome.split(' ')[0]}! A equipe ${S.biz.nome} deseja um dia incrível.`)}">Parabenizar</a></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>` : ''}
+  <div class="box"><h3>Seu link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><div class="acts"><a class="btn p s" href="${esc(linkPublico())}" target="_blank" rel="noopener">Abrir</a><button class="btn s" data-act="copylink">Copiar link</button></div></div></div>`;
+}
+
+/* ================= números do painel ================= */
+function dash() {
+  const t = today(), m = t.slice(0, 7), dia = +t.slice(8), [y, mo] = m.split('-').map(Number);
+  const dAnt = new Date(y, mo - 2, 1), mAnt = ymd(dAnt).slice(0, 7), fimAnt = Math.min(dia, new Date(y, mo - 1, 0).getDate());
+  const entre = (a, de, ate) => a.data >= de && a.data <= ate;
+  const pagos = (de, ate) => S.ags.filter(a => entre(a, de, ate) && a.status === 'concluido' && a.pago);
+  const multas = (de, ate) => S.ags.filter(a => entre(a, de, ate) && a.status === 'falta' && a.multaPaga).reduce((s, a) => s + (+a.multa || 0), 0);
+  const soma = l => l.reduce((s, a) => s + val(a), 0);
+  const ini = m + '-01', iniA = mAnt + '-01', fimA = `${mAnt}-${pad(fimAnt)}`;
+  const pg = pagos(ini, t), pgA = pagos(iniA, fimA);
+  const rec = soma(pg) + multas(ini, t), recAnt = soma(pgA) + multas(iniA, fimA);
+  const ticket = pg.length ? soma(pg) / pg.length : 0, ticketAnt = pgA.length ? soma(pgA) / pgA.length : 0;
+  // previsão: marcados de agora até o fim do mês
+  const ultimoDia = new Date(y, mo, 0).getDate(), fimMes = `${m}-${pad(ultimoDia)}`, agora = nowMin();
+  const futuros = S.ags.filter(a => a.status === 'marcado' && a.data <= fimMes && (a.data > t || (a.data === t && tm(a.hora) >= agora)));
+  const previsto = soma(futuros);
+  // a receber
+  const devendo = S.ags.filter(a => (a.status === 'concluido' && !a.pago) || (a.status === 'falta' && a.multa > 0 && !a.multaPaga));
+  const aReceber = devendo.reduce((s, a) => s + (a.status === 'falta' ? +a.multa : val(a)), 0);
+  // ocupação: minutos ocupados / minutos abertos (dias de atendimento até hoje)
+  let aberto = 0; const porDia = tm(S.biz.fecha) - tm(S.biz.abre);
+  for (let d = 1; d <= dia; d++) if (S.biz.dias.includes(new Date(y, mo - 1, d).getDay())) aberto += porDia;
+  aberto *= Math.max(1, S.equipe.length);
+  const ocupados = S.ags.filter(a => entre(a, ini, t) && a.status !== 'cancelado').reduce((s, a) => s + durDe(a), 0);
+  const ocup = aberto ? Math.round(ocupados / aberto * 100) : 0;
+  const perdido = S.ags.filter(a => entre(a, ini, t) && a.status === 'falta').reduce((s, a) => s + val(a) - (a.multaPaga ? +a.multa || 0 : 0), 0);
+  // primeira visita de cada cliente
+  const concl = S.ags.filter(a => a.status === 'concluido').sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+  const primeira = {}; for (const a of concl) primeira[a.cli] ||= a.data;
+  const noMes = [...new Set(concl.filter(a => entre(a, ini, t)).map(a => a.cli))];
+  const cliNovos = noMes.filter(c => primeira[c] >= ini).length, cliVoltaram = noMes.length - cliNovos;
+  // retorno: quem veio pela primeira vez entre 90 e 30 dias atrás voltou?
+  const d90 = addD(t, -90), d30 = addD(t, -30);
+  const base = Object.entries(primeira).filter(([, d]) => d >= d90 && d <= d30).map(([c]) => c);
+  const voltou = base.filter(c => S.ags.some(a => a.cli === c && a.data > primeira[c] && (a.status === 'concluido' || a.status === 'marcado')));
+  // clientes sumidos
+  const diasSumido = 45, corte = addD(t, -diasSumido);
+  const sumidos = S.clientes.map(c => { const st = cliStats(c); return { c, ult: st.ult, tot: st.tot }; })
+    .filter(x => x.ult && x.ult < corte && !S.ags.some(a => a.cli === x.c.id && a.status === 'marcado' && a.data >= t))
+    .sort((a, b) => b.tot - a.tot).slice(0, 5);
+  // 6 meses e dias da semana
+  const m6 = Array.from({ length: 6 }, (_, i) => { const d = new Date(y, mo - 6 + i, 1), k = ymd(d).slice(0, 7), fim = `${k}-${pad(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())}`; return { l: MES[d.getMonth()].slice(0, 3), v: soma(pagos(k + '-01', fim)) + multas(k + '-01', fim) }; });
+  const dow = [0, 0, 0, 0, 0, 0, 0]; for (const a of pagos(d90, t)) dow[parse(a.data).getDay()] += val(a);
+  const porS = S.servicos.map(s => ({ s, v: soma(pg.filter(a => a.srv === s.id)), n: pg.filter(a => a.srv === s.id).length })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6);
+  const porP = S.equipe.map(p => ({ p, v: soma(pg.filter(a => a.pro === p.id)) })).sort((a, b) => b.v - a.v);
+  // frases automáticas
+  const dicas = [], abertos = DOW.map((_, i) => i).filter(i => S.biz.dias.includes(i));
+  if (recAnt && rec) { const d = Math.round((rec - recAnt) / recAnt * 100); if (Math.abs(d) >= 10) dicas.push(d > 0 ? `Você está faturando <b>${d}% a mais</b> que no mesmo período de ${MES[dAnt.getMonth()]}.` : `O faturamento está <b>${-d}% abaixo</b> do mesmo período de ${MES[dAnt.getMonth()]}. Vale chamar de volta quem sumiu e divulgar seu link.`); }
+  const dowAb = abertos.filter(i => dow[i] > 0);
+  if (dowAb.length >= 3) { const mx = dowAb.reduce((a, b) => dow[a] >= dow[b] ? a : b), mn = dowAb.reduce((a, b) => dow[a] <= dow[b] ? a : b); if (dow[mx] >= dow[mn] * 2) dicas.push(`<b>${DOW[mx]}</b> rende ${Math.round(dow[mx] / dow[mn])}x mais que <b>${DOW[mn]}</b>. Uma promoção no dia mais fraco pode encher a agenda.`); }
+  if (base.length >= 3) dicas.push(`${Math.round(voltou.length / base.length * 100)}% dos ${seg().cli.toLowerCase()}s novos voltaram uma segunda vez.${voltou.length / base.length < .5 ? ' Uma mensagem alguns dias depois do primeiro atendimento ajuda a trazer de volta.' : ''}`);
+  if (sumidos.length) dicas.push(`<b>${sumidos.length} ${seg().cli.toLowerCase()}${sumidos.length > 1 ? 's' : ''}</b> que já gastaram ${brl(sumidos.reduce((s, x) => s + x.tot, 0))} com você não aparece${sumidos.length > 1 ? 'm' : ''} há mais de ${diasSumido} dias. Veja em "Chame de volta".`);
+  if (aReceber > 0) dicas.push(`Tem <b>${brl(aReceber)}</b> de atendimentos ou multas sem pagamento registrado.`);
+  if (ocup && ocup < 50 && dia >= 7) dicas.push(`A agenda está ${ocup}% ocupada: há espaço para mais ${seg().cli.toLowerCase()}s. Compartilhe seu link no Instagram e no WhatsApp.`);
+  return { diaHoje: dia, rec, recAnt, ticket, ticketAnt, n: pg.length, nAnt: pgA.length, mesAnt: dAnt.getMonth(), previsto, projecao: rec + previsto, ultimoDia, aReceber, aReceberN: devendo.length, ocup, perdido, cliNovos, cliVoltaram, retornoBase: base.length, retornoSim: voltou.length, retornoPct: base.length ? Math.round(voltou.length / base.length * 100) : 0, sumidos, diasSumido, m6, dow, porS, porP, dicas: dicas.slice(0, 4) };
 }
 function rowAg(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro);
