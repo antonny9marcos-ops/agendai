@@ -6,6 +6,7 @@
 <title>Agendaí</title>
 <meta name="description" content="Protótipo de app de agendamento por assinatura para negócios de vários ramos: beleza, barbearia, saúde, pet, fitness, aulas, automotivo e outros. O dono cria o negócio, gerencia agenda, clientes, serviços, equipe com comissões e financeiro, e compartilha uma página pública onde os clientes marcam horário. Parecido com Booksy e Minha Agenda, em visual elegante em marfim, preto e dourado.">
 <link rel="manifest" href="manifest.json">
+
 <meta name="theme-color" content="#1b1712">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -27,6 +28,19 @@ a{color:var(--gold-ink)}button,input,select,textarea{font:inherit;font-size:16px
 pre,.scroll{overflow-x:auto}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ===== base comum do redesign (vale para as três direções) ===== */
+.ic{width:1em;height:1em;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+h2.sec{font-family:var(--font-ui);font-size:20px;font-weight:700;letter-spacing:-.01em;text-transform:none;color:var(--ink);margin:8px 0 12px}
+.kpi span{font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--mut)}
+.kpi b{font-variant-numeric:tabular-nums}
+.ag{border-left:0!important;border:1px solid var(--line)}
+.ag.falta{background:color-mix(in srgb,var(--danger) 7%,var(--card))}
+.ag.concluido{background:color-mix(in srgb,var(--success) 7%,var(--card))}
+.mi,.mi.r{border-left:0!important}
+.step{border-left:0!important;padding-left:0}
+.dicas h3::before{display:none}
+::selection{background:color-mix(in srgb,var(--gold) 35%,transparent)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -176,5 +190,6 @@ h2.sec{font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:
 <div id="toast" role="status"></div>
 
 <script type="module" src="app.js"></script>
+<script>(()=>{const d=new URLSearchParams(location.search).get("dir")||localStorage.getItem("agendai_dir");if(d&&/^[abc]$/.test(d)){localStorage.setItem("agendai_dir",d);document.write('<link rel="stylesheet" href="direcoes/'+d+'.css">')}})()</script>
 </body>
 </html>

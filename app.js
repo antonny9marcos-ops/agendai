@@ -170,6 +170,10 @@ function slots(data, pro, dur, ign) {
   for (let m = a; m + dur <= f; m += st) { if (m <= nm) continue; if (!busy(data, pro, m, dur, ign)) out.push(hm(m)); }
   return out;
 }
+const ICON = {
+  up: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>',
+  down: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>'
+};
 const quando = d => d === today() ? 'hoje' : d === addD(today(), 1) ? 'amanhã' : `${DOW[parse(d).getDay()].toLowerCase()}, ${dBR(d)}`;
 const msgLembrete = a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro), q = quando(a.data); return `Olá, ${(c?.nome || '').split(' ')[0]}! Passando para lembrar do seu horário em ${S.biz.nome}: ${s?.nome || 'atendimento'}${p && S.equipe.length > 1 ? ` com ${p.nome}` : ''}, ${q}${q === 'hoje' || q === 'amanhã' ? ` (${dBR(a.data)})` : ''} às ${a.hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.`; };
 const lembrete = a => wa(byId('clientes', a.cli)?.tel, msgLembrete(a));
@@ -261,14 +265,14 @@ function vPainel() {
       <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div></div></div>`;
   }
   const D = dash();
-  const delta = (x, y) => { if (!y) return x ? '<small class="up">primeiro mês com dados</small>' : ''; const d = Math.round((x - y) / y * 100); return `<small class="${d >= 0 ? 'up' : 'down'}" title="Comparado com os dias 1 a ${D.diaHoje} de ${MES[D.mesAnt]}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}% vs 1–${D.diaHoje} ${MES[D.mesAnt].slice(0, 3)}</small>`; };
+  const delta = (x, y) => { if (!y) return x ? '<small class="up">primeiro mês com dados</small>' : ''; const d = Math.round((x - y) / y * 100); return `<small class="${d >= 0 ? 'up' : 'down'}" title="Comparado com os dias 1 a ${D.diaHoje} de ${MES[D.mesAnt]}">${d >= 0 ? ICON.up : ICON.down} ${Math.abs(d)}% vs 1–${D.diaHoje} ${MES[D.mesAnt].slice(0, 3)}</small>`; };
   const curto = v => v >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : brl(v);
   const colunas = (vals, labels, hi, fmtv, parcial = -1) => { const mx = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals)); return `<div class="vb">${vals.map((v, i) => `<div class="c"><i class="${i === hi ? 'hi' : ''} ${i === parcial ? 'parcial' : ''}" style="height:${Math.max(v ? 3 : 0, v / mx * 100)}%" tabindex="0" data-tip="${labels[i]}: ${fmtv(v)}" aria-label="${labels[i]}: ${fmtv(v)}">${(i === top || i === hi) && v ? `<em>${curto(v)}</em>` : ''}</i><span>${labels[i]}</span></div>`).join('')}</div>`; };
   const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
   return head(`Olá, ${esc(S.biz.nome)}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
     (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
     caixaLemb + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
-    `<h2 class="sec">${MES[+mm - 1][0].toUpperCase() + MES[+mm - 1].slice(1)} até hoje</h2>
+    `<h2 class="sec">Seu ${MES[+mm - 1]} até hoje</h2>
   <div class="kpis">
    <div class="kpi"><span>Faturamento</span><b>${brl(D.rec)}</b>${delta(D.rec, D.recAnt)}<div class="meter" title="Meta ${brl(S.meta)}"><i style="width:${pct}%"></i></div><small>${S.meta ? `${pct}% da meta de ${brl(S.meta)}` : '<a href="#financeiro">Definir meta do mês</a>'}</small></div>
    <div class="kpi"><span>Ticket médio</span><b>${brl(D.ticket)}</b>${delta(D.ticket, D.ticketAnt)}<small>quanto cada atendimento rende</small></div>

@@ -1,0 +1,54 @@
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap");
+:root{--surface:light-dark(#f1f3f2,#0f1312);--surface-raised:light-dark(#ffffff,#171c1a);--surface-sunk:light-dark(#e7ecea,#1f2623);--line:light-dark(#dde4e1,#2a3330);--line-strong:light-dark(#8c9893,#5f6b66);--ink:light-dark(#101513,#eef3f1);--ink-muted:light-dark(#56625d,#a3b0aa);--brand-noir:light-dark(#101513,#eef3f1);--gold:light-dark(#2ed18e,#3ee39f);--gold-ink:light-dark(#0a6e49,#5fe8ae);--action:light-dark(#101513,#3ee39f);--on-action:light-dark(#ffffff,#0b1210);--success:light-dark(#1d7349,#6fd6a0);--danger:light-dark(#b3261e,#ff8f86);--info:light-dark(#2f5a74,#8fbbd8);--shell:light-dark(#dcf4e8,#13201b);--font-ui:Figtree,"Segoe UI",system-ui,sans-serif;--font-display:Figtree,"Segoe UI",system-ui,sans-serif;--shadow-card:0 1px 2px rgb(16 21 19/.04),0 6px 20px rgb(16 21 19/.05);--shadow-pop:0 18px 50px rgb(16 21 19/.18);--bg:var(--surface);--card:var(--surface-raised);--pan:var(--surface-sunk);--mut:var(--ink-muted);--sl:var(--info);--ok:var(--success);--red:var(--danger);}
+
+/* A · Cartão de retorno — menta. Mundo: o cartãozinho de próximo horário que o salão entrega. Movimento assinatura: picote de ticket. */
+body{font-family:var(--font-ui);font-size:15px}
+h1,h2{font-family:var(--font-display);font-weight:800;letter-spacing:-.035em;line-height:1}
+.btn{border-radius:999px;font-weight:700}.btn.p{background:var(--action);border-color:var(--action);color:var(--on-action)}
+.btn:not(.p){background:var(--card);border-color:var(--line)}
+.logo{font-family:var(--font-display);font-weight:800;letter-spacing:-.04em}.logo em{color:var(--ink)}
+#side{background:var(--shell);border-right:0}
+.nav{color:var(--ink);border-radius:999px;font-weight:600}.nav:hover{background:color-mix(in srgb,var(--card) 60%,transparent)}
+.nav.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow-card)}.nav.on::before{display:none}
+.vh h1{font-size:40px}
+.kpi{border-radius:24px;border:0;box-shadow:var(--shadow-card)}.kpi b{font-weight:800;font-size:30px;letter-spacing:-.03em}
+.box{border-radius:28px;border:0}
+.meter{background:var(--surface-sunk)}.meter i{background:var(--gold)}
+.banner{background:var(--card);color:var(--ink);border-radius:999px;padding:12px 12px 12px 24px;box-shadow:var(--shadow-card)}.banner span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--gold);margin-right:10px;vertical-align:0}.banner .btn{background:var(--gold);border-color:var(--gold);color:#0b1210}
+.banner.lemb{background:var(--card);color:var(--ink);border:0}.banner.lemb .btn{background:var(--action);color:var(--on-action);border-color:var(--action)}
+.dicas{background:var(--shell);border:0;color:var(--ink)}.dicas h3{font-family:var(--font-ui);color:var(--ink);font-size:20px;font-weight:800}.dicas p{color:var(--ink)}.dicas b{color:var(--ink)}
+.vb .c i{background:var(--ink);border-radius:999px 999px 6px 6px}.vb .c i.hi{background:var(--gold)}.vb .c i.parcial{background:color-mix(in srgb,var(--ink) 30%,transparent)}
+.bars .br i{background:var(--ink)}
+.chip{border-radius:999px}
+/* assinatura: picote de ticket nos atendimentos */
+.ag{border:0!important;border-radius:16px;box-shadow:var(--shadow-card);position:relative;
+ -webkit-mask:radial-gradient(circle 7px at 0 50%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,#0000 97%,#000) right/51% 100% no-repeat;
+ mask:radial-gradient(circle 7px at 0 50%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,#0000 97%,#000) right/51% 100% no-repeat}
+.agcol{background:var(--shell);border-radius:24px}
+.wk .d{border-radius:20px;background:var(--card)}.wk .d.hoje{outline:2px solid var(--gold)}
+.seg2{border-radius:999px;border-color:var(--line)}.seg2 button.on{background:var(--action);color:var(--on-action)}
+input,select,textarea{border-radius:14px;border-color:var(--line-strong)}
+#mbox{border-radius:28px}
+/* página do cliente */
+.ph{background:var(--gold);color:#0b1210;border-radius:0 0 32px 32px;padding:40px 24px 32px}.ph h1{color:#0b1210;font-size:44px}.ph h1::after{display:none}.ph p{color:#123a2a}
+#pub h3{font-family:var(--font-ui);font-size:15px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--ink)}
+.opt{border-radius:999px;border-color:var(--line);background:var(--card)}.opt.on{border-color:var(--ink);background:var(--ink);color:var(--card)}.opt.on small{color:color-mix(in srgb,var(--card) 70%,transparent)}
+.days .opt{border-radius:18px}
+/* página de venda */
+.hero h1{font-size:clamp(44px,6.2vw,84px)}
+.mock{background:var(--shell);color:var(--ink);border-radius:32px;box-shadow:none}.mock .bar{color:var(--mut)}
+.mi{background:var(--card);color:var(--ink);border-radius:14px;box-shadow:var(--shadow-card);-webkit-mask:radial-gradient(circle 6px at 0 50%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 6px at 100% 50%,#0000 97%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 6px at 0 50%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 6px at 100% 50%,#0000 97%,#000) right/51% 100% no-repeat}
+.mi small{color:var(--mut)}.mi.r{background:color-mix(in srgb,var(--danger) 10%,var(--card))}
+.band{background:var(--card)}.seg{border-radius:24px;background:var(--surface);border:0}
+.plan{border-radius:28px;border:0;box-shadow:var(--shadow-card)}.plan.hl{background:var(--ink);color:var(--card)}.plan.hl li,.plan.hl .pr small{color:color-mix(in srgb,var(--card) 75%,transparent)}.plan.hl .btn.p{background:var(--gold);border-color:var(--gold);color:#0b1210}
+.tag{background:var(--gold);color:#0b1210}
+#auth .card{border-radius:32px;border:0}
+.logo img{display:none}.logo span::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;background:var(--gold);margin-right:.22em;vertical-align:.08em}
+
+/* === correções comuns (no fim para vencer os estilos antigos) === */
+h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight:700!important;letter-spacing:-.01em!important;text-transform:none!important;color:var(--ink)!important}
+.kpi span{font-size:14px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important;color:var(--mut)!important}
+.dicas h3::before{display:none!important}
+.hero{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.hero h1{font-size:clamp(42px,5vw,70px)!important;line-height:1}
+@media(max-width:760px){.kpi b{font-size:24px!important}}
