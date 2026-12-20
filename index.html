@@ -61,38 +61,49 @@ h2.sec{font-family:var(--font-ui);font-size:20px;font-weight:700;letter-spacing:
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
 </style>
 <div id="land" hidden>
-<header><a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><nav class="cta" style="margin:0"><a class="btn s" href="#planos">Planos</a><span id="land-auth"><a class="btn s" href="#entrar">Entrar</a> <a class="btn s p" href="#cadastro">Criar conta</a></span></nav></header>
-<section class="hero wrap">
-<div><h1>Agenda, clientes e financeiro do seu negócio em um só lugar</h1>
-<p>Para salões, barbearias, clínicas, pet shops, personal trainers, professores, estéticas automotivas e qualquer negócio que trabalha com horário marcado. Seus clientes agendam sozinhos pelo seu link, e você acompanha tudo pelo celular ou pelo computador.</p>
-<div class="cta"><a class="btn p" href="#cadastro">Começar teste grátis</a><a class="btn" href="#entrar">Já tenho conta</a></div></div>
-<div class="mock" aria-label="Prévia da agenda">
-<div class="bar"><span>Hoje · Agenda</span><span>6 atendimentos</span></div>
-<div class="mcols">
-<div class="mcol"><b>Rafael</b><div class="mi">09:00 Corte<small>Lucas Pereira</small></div><div class="mi r">10:00 Corte + barba<small>João Souza · lembrete enviado</small></div><div class="mi">14:30 Barba<small>Pedro Lima</small></div></div>
-<div class="mcol"><b>Diego</b><div class="mi">09:30 Pigmentação<small>Marcos Alves</small></div><div class="mi">11:00 Corte<small>Felipe Rocha</small></div><div class="mi r">16:00 Corte + barba<small>Bruno Dias · novo cliente</small></div></div>
-</div></div>
+<header class="l-top wrap"><a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><nav class="l-nav" aria-label="Página inicial"><a href="#l-como">Como funciona</a><a href="#planos">Planos</a></nav><span id="land-auth" class="l-auth"><a class="btn s" href="#entrar">Entrar</a> <a class="btn s p" href="#cadastro">Criar conta</a></span></header>
+
+<section class="l-hero wrap">
+ <div class="l-copy">
+  <h1>Seu cliente marca o horário sozinho. Você só atende.</h1>
+  <p>Mande seu link no Instagram e no WhatsApp: o cliente escolhe o serviço, o profissional e o horário livre, sem instalar nada. Agenda, lembretes e financeiro ficam no mesmo app.</p>
+  <div class="cta"><a class="btn p l-big" href="#cadastro">Testar grátis por 14 dias</a><a class="btn l-big" href="#entrar">Entrar</a></div>
+  <p class="l-mini">Para salões, barbearias, clínicas, pet shops, personal trainers, professores e estéticas automotivas.</p>
+ </div>
+ <div class="l-stage" role="img" aria-label="Exemplo de tela: página de agendamento do cliente no celular, com a escolha do dia e um lembrete pelo WhatsApp">
+  <div class="l-leaf" aria-hidden="true"><span>Dezembro</span><b>22</b><i>terça-feira</i></div>
+  <div class="l-phone" aria-hidden="true"><div class="l-scr">
+   <div class="l-ph"><b>Studio Bella</b><small>Beleza · das 09:00 às 19:00</small></div>
+   <div class="l-lbl">Escolha o dia</div>
+   <div class="l-days"><span><i>Seg</i>21</span><span class="on"><i>Ter</i>22</span><span><i>Qua</i>23</span><span><i>Qui</i>24</span></div>
+   <div class="l-lbl">Horários livres</div>
+   <div class="l-slots"><span>09:00</span><span>10:30</span><span>13:30</span><span class="on">15:00</span><span>16:30</span><span>17:00</span></div>
+   <div class="l-ok">Confirmar escova às 15:00</div>
+  </div></div>
+  <div class="l-wpp" aria-hidden="true"><small>Lembrete pelo WhatsApp</small>Oi, Carla! Amanhã, 22/12, às 15:00 você tem escova no Studio Bella. Podemos confirmar?</div>
+  <span class="l-sample" aria-hidden="true">Exemplo de tela</span>
+ </div>
 </section>
 
-<style>
-.band{background:var(--pan);padding:52px 0}
-.segs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:18px}
-.seg{background:var(--card);border-radius:16px;padding:16px 18px;border:1px solid var(--line)}.seg b{display:block}.seg span{font-size:14px;color:var(--mut)}
-.feats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;margin-top:20px}
-.feat{padding:16px 0;border-top:1px solid var(--line)}.feat b{display:block;font-size:16px}.feat span{color:var(--mut)}
-@media(max-width:700px){.feats{grid-template-columns:minmax(0,1fr)}}
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
-.step{border-left:2px solid var(--gold);padding:4px 0 4px 14px}.step b{font-size:17px}
-@media(max-width:700px){.steps{grid-template-columns:minmax(0,1fr)}}
-</style>
-<section class="band"><div class="wrap"><h2>Funciona para vários tipos de negócio</h2><p style="color:var(--mut);margin:0">Ao criar sua conta você escolhe o ramo, e o app se adapta: os termos (cliente, paciente, aluno, tutor), a ficha de atendimento e os serviços sugeridos.</p><div class="segs" id="segs"></div></div></section>
-<section class="wrap" style="padding:52px 16px"><h2>Tudo o que o seu negócio precisa</h2><div class="feats" id="feats"></div></section>
-<section class="band"><div class="wrap"><h2>Como funciona</h2><div class="steps">
-<div class="step"><b>1. Crie seu negócio</b><br>Escolha o ramo, cadastre serviços, preços e equipe.</div>
-<div class="step"><b>2. Compartilhe seu link</b><br>Coloque no Instagram e no WhatsApp. O cliente escolhe o serviço e o horário sem instalar nada.</div>
-<div class="step"><b>3. Acompanhe tudo</b><br>Agenda, lembretes, faltas, comissões e lucro do mês em um painel.</div>
-</div></div></section>
+<section class="l-ramos wrap" aria-labelledby="l-ramos-t"><h2 id="l-ramos-t">O app se ajusta ao seu ramo</h2><p>Na hora de criar a conta você escolhe o ramo. Os nomes (cliente, paciente, aluno, tutor), a ficha de atendimento e os serviços sugeridos mudam junto.</p><div class="segs" id="segs"></div></section>
 
+<section class="l-como" id="l-como" aria-labelledby="l-como-t"><div class="wrap"><h2 id="l-como-t">Em três passos, a agenda anda sozinha</h2>
+<ol class="l-steps">
+ <li><div class="l-sleaf"><span>Passo</span><b>1</b></div><h3>Crie seu negócio</h3><p>Escolha o ramo e cadastre serviços, preços e equipe.</p></li>
+ <li><div class="l-sleaf"><span>Passo</span><b>2</b></div><h3>Divulgue seu link</h3><p>Coloque na bio do Instagram e no status do WhatsApp. O cliente agenda pelo navegador.</p></li>
+ <li><div class="l-sleaf"><span>Passo</span><b>3</b></div><h3>Acompanhe pelo painel</h3><p>Veja agenda, lembretes, faltas, comissões e o lucro do mês, em português claro.</p></li>
+</ol></div></section>
+
+<section class="l-show wrap" aria-labelledby="l-show-t"><h2 id="l-show-t">O que muda no seu dia</h2>
+<div class="l-bento">
+ <article class="l-b l-b1"><h3>Menos falta, sem ficar mandando mensagem um por um</h3><p>A tela Lembretes lista quem atende amanhã. Um toque abre o WhatsApp com a mensagem pronta, e você marca quem confirmou.</p>
+  <div class="l-ui" aria-hidden="true"><div class="l-row"><b>15:00</b><span>Carla · Escova</span><em class="ok">Confirmou</em></div><div class="l-row"><b>16:30</b><span>Rita · Unha</span><em>Enviar lembrete</em></div><div class="l-row"><b>17:00</b><span>Júlia · Corte</span><em>Enviar lembrete</em></div></div></article>
+ <article class="l-b l-b2"><h3>O painel fala com você</h3><p>Compara o mês com o anterior, mostra o dia mais fraco da semana e quem sumiu há mais de 45 dias.</p>
+  <div class="l-ui l-say" aria-hidden="true"><p><b>Sábado</b> rende 2x mais que segunda. Uma promoção no dia mais fraco pode encher a agenda.</p><small>Exemplo de frase do painel</small></div></article>
+ <article class="l-b l-b3"><h3>Cada um vê a própria agenda</h3><p>Convide a equipe pelo WhatsApp. O profissional entra com o e-mail dele e vê só os próprios horários.</p></article>
+</div>
+<h3 class="l-all">Tudo que vem no app</h3><div class="feats" id="feats"></div>
+</section>
 <style>
 .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
 .plan{border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;background:var(--card)}
@@ -102,8 +113,9 @@ h2.sec{font-family:var(--font-ui);font-size:20px;font-weight:700;letter-spacing:
 @media(max-width:820px){.plans{grid-template-columns:minmax(0,1fr)}}
 footer{border-top:1px solid var(--line);padding:24px 16px;color:var(--mut);font-size:14px;text-align:center}
 </style>
-<section class="wrap" id="planos" style="padding:52px 16px"><h2>Planos de assinatura</h2><p style="color:var(--mut);margin:0">Comece com 14 dias grátis em qualquer plano. Valores de exemplo, para definir depois.</p><div class="plans" id="plans-l"></div></section>
-<footer>Agendaí</footer>
+<section class="wrap l-planos" id="planos" aria-labelledby="l-pl-t"><h2 id="l-pl-t">Planos</h2><p>14 dias grátis em qualquer plano. Valores de exemplo, ainda a definir.</p><div class="plans" id="plans-l"></div></section>
+<section class="l-fim"><div class="wrap"><h2>Teste o Agendaí por 14 dias, de graça.</h2><a class="btn l-big" href="#cadastro">Criar minha conta grátis</a></div></section>
+<footer class="wrap l-foot"><a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><span>Agenda online para quem trabalha com horário marcado.</span></footer>
 </div>
 
 <style>
@@ -184,7 +196,7 @@ h2.sec{font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:
 #auth .msg{font-size:14px;margin-top:10px}#auth .err{color:var(--red)}
 .loading{min-height:60vh;display:grid;place-items:center;color:var(--mut)}
 </style>
-<div id="auth" hidden><div class="card" id="authc"></div></div>
+<div id="auth" hidden><aside class="a-art" id="aart" aria-hidden="true"></aside><div class="a-main"><div class="card" id="authc"></div></div></div>
 <div id="pub" hidden></div>
 <div id="modal" hidden><div id="mbox" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status"></div>

@@ -209,11 +209,20 @@ function renderLand() {
 }
 
 /* ================= login / cadastro ================= */
+function artAuth(r) {
+  const d = new Date(), dia = d.toLocaleDateString('pt-BR', { weekday: 'long' }), mes = d.toLocaleDateString('pt-BR', { month: 'long' });
+  const t = r === 'cadastro' ? ['Comece hoje.', 'Crie a conta, cadastre seus serviços e mande seu link. São 14 dias grátis, sem cartão.']
+    : r === 'negocio' ? ['Quase lá.', 'Conte o nome e o ramo do seu negócio. O resto você ajusta depois.']
+    : ['Bom te ver de novo.', 'Sua agenda de hoje está esperando por você.'];
+  const a = $('#aart'); if (!a) return;
+  a.innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><div class="a-leaf"><span>${mes}</span><b>${d.getDate()}</b><i>${dia}</i></div><div class="a-txt"><h2>${t[0]}</h2><p>${t[1]}</p></div>`;
+}
 function renderAuth(r) {
   const c = $('#authc');
+  artAuth(r);
   if (!configured) { c.innerHTML = `<h2>Falta configurar</h2><p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> do Supabase em <code>SUPABASE_URL</code>.</p>`; return; }
   if (r === 'negocio') {
-    c.innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2 style="margin-top:14px">Crie seu negócio</h2><p class="mut" style="margin-top:0">Você ganha 14 dias grátis do plano Profissional.</p>
+    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você ganha 14 dias grátis do plano Profissional.</p>
     <form data-form="onb"><label for="o-nome">Nome do negócio</label><input id="o-nome" name="nome" required placeholder="Ex.: Studio Bella">
     <label for="o-tipo">Ramo</label><select id="o-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}">${s.nome}: ${s.ex}</option>`).join('')}</select>
     <label for="o-whats">WhatsApp do negócio</label><input id="o-whats" name="whats" inputmode="tel" placeholder="11 99999-0000">
@@ -224,7 +233,7 @@ function renderAuth(r) {
     return;
   }
   const cad = r === 'cadastro';
-  c.innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2 style="margin-top:14px">${cad ? 'Criar conta' : 'Entrar'}</h2>
+  c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>${cad ? 'Criar sua conta' : 'Entrar'}</h2><p class="mut a-sub">${cad ? '14 dias grátis. Você não precisa de cartão.' : 'Use o e-mail e a senha da sua conta.'}</p>
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
   <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
   <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="6" autocomplete="${cad ? 'new-password' : 'current-password'}">
