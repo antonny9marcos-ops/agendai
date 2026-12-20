@@ -31,3 +31,10 @@ Assim os e-mails de confirmação e de "esqueci a senha" levam para o seu site.
 O app precisa ser aberto por um servidor (não funciona com duplo clique no arquivo).
 Na pasta, rode `python -m http.server 8000` e abra http://localhost:8000.
 Adicione `http://localhost:8000` nas Redirect URLs do Supabase se for testar cadastro.
+
+## Login da equipe
+- No banco: rode `supabase_schema.sql` e depois `migracao_login_equipe.sql` (projetos novos). No Projeto_Agenda isso já foi aplicado.
+- O dono abre **Equipe > Acesso ao app**, informa o e-mail do profissional e envia o link do convite (WhatsApp ou copiar).
+- A pessoa cria a conta com esse e-mail, confirma pelo e-mail recebido e entra direto na equipe.
+- **Profissional**: vê e organiza só a própria agenda, vê clientes e a própria comissão. **Administrador**: vê tudo, menos assinatura e acessos.
+

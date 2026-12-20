@@ -72,8 +72,16 @@ let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
 const ui = { dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar' };
+const conviteEmail = new URLSearchParams(location.search).get('convite') || '';
+const LS_NEG = 'agendai_negocio';
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 
 const seg = () => SEG[S?.biz.tipo] || SEG.outros;
+const gestor = () => S.papel === 'dono' || S.papel === 'admin';
+const dono = () => S.papel === 'dono';
+const PAPEL = { dono: 'Dono', admin: 'Administrador', profissional: 'Profissional' };
+const linkConvite = email => `${location.origin}${location.pathname}?convite=${encodeURIComponent(email)}#cadastro`;
 const plano = () => PLANOS.find(p => p.id === S.biz.plano) || PLANOS[0];
 const byId = (arr, id) => S[arr].find(x => x.id === id);
 const val = a => +(a.valor ?? byId('servicos', a.srv)?.preco ?? 0);
@@ -84,6 +92,7 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('o
 function erroMsg(e) {
   if (!e) return 'Algo deu errado';
   if (e.code === '23P01') return 'Esse profissional já tem um atendimento nesse horário';
+  if (e.code === '23505' && /convites/.test(e.message + (e.details || ''))) return 'Este profissional já tem um convite';
   if (e.code === '23505') return 'Já existe um cadastro com esses dados (ex.: mesmo telefone)';
   if (e.code === '42501') return 'Você não tem permissão para isso';
   const m = e.message || String(e);
@@ -116,28 +125,37 @@ async function carregarPlanos() {
   if (data?.length) PLANOS = PLANOS.map(p => { const r = data.find(x => x.id === p.id); return r ? { ...p, nome: r.nome, preco: +r.preco_mensal, pros: r.max_profissionais } : p; });
 }
 async function carregarNegocio() {
-  const { data, error } = await db.from('negocios').select('*').order('criado_em').limit(1);
+  // aceita convites pendentes para o e-mail desta conta
+  const { data: aceitos } = await db.rpc('aceitar_convites');
+  const { data, error } = await db.from('membros').select('papel, negocios(*)').eq('user_id', user.id);
   if (error) throw error;
-  if (!data.length) { S = null; semNegocio = true; return; }
+  const lista = data.filter(m => m.negocios).sort((a, b) => a.negocios.criado_em.localeCompare(b.negocios.criado_em));
+  if (!lista.length) { S = null; semNegocio = true; return; }
   semNegocio = false;
-  const n = data[0];
+  const salvo = lsGet(LS_NEG), m = lista.find(x => x.negocios.id === salvo) || lista[0], n = m.negocios;
   S = {
     biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento },
-    meta: +n.meta_mensal, servicos: [], equipe: [], clientes: [], ags: [], despesas: []
+    papel: m.papel, lista: lista.map(x => ({ id: x.negocios.id, nome: x.negocios.nome, papel: x.papel })),
+    meta: +n.meta_mensal, servicos: [], equipe: [], clientes: [], ags: [], despesas: [], convites: []
   };
   await carregarTudo();
+  if (aceitos > 0) setTimeout(() => toast(aceitos > 1 ? 'Você entrou em novas equipes' : `Você entrou na equipe de ${S.biz.nome}`), 400);
 }
 async function carregarTudo() {
   const n = S.biz.id, de = toISO(addD(today(), -200), '00:00'), ate = toISO(addD(today(), 180), '00:00');
-  const [sv, pr, cl, ag, dp] = await Promise.all([
+  const vazio = Promise.resolve([]);
+  const [sv, pr, cl, ag, dp, cv] = await Promise.all([
     todas(() => db.from('servicos').select('*').eq('negocio_id', n).eq('ativo', true).order('nome')),
     todas(() => db.from('profissionais').select('*').eq('negocio_id', n).eq('ativo', true).order('criado_em')),
     todas(() => db.from('clientes').select('*').eq('negocio_id', n).order('nome')),
     todas(() => db.from('agendamentos').select('*').eq('negocio_id', n).gte('inicio', de).lt('inicio', ate).order('inicio')),
-    todas(() => db.from('despesas').select('*').eq('negocio_id', n).order('data'))
+    gestor() ? todas(() => db.from('despesas').select('*').eq('negocio_id', n).order('data')) : vazio,
+    dono() ? todas(() => db.from('convites').select('*').eq('negocio_id', n)) : vazio
   ]);
   S.servicos = sv.map(s => ({ id: s.id, nome: s.nome, dur: s.duracao_min, preco: +s.preco }));
-  S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao }));
+  S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id }));
+  S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
+  S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '' }));
   S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
@@ -190,12 +208,14 @@ function renderAuth(r) {
     <label for="o-whats">WhatsApp do negócio</label><input id="o-whats" name="whats" inputmode="tel" placeholder="11 99999-0000">
     <label for="o-pro">Seu nome (primeiro profissional)</label><input id="o-pro" name="pro" required placeholder="Ex.: Ana">
     <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Criar e entrar</button></div></form>
+    <div class="box" style="margin-top:18px"><b>Foi convidado para uma equipe?</b><p class="mut" style="margin:6px 0 10px">Peça ao responsável para convidar o e-mail <b>${esc(user?.email)}</b> na tela Equipe. Depois clique abaixo.</p><button class="btn s" data-act="verconvite">Já fui convidado, verificar</button></div>
     <p class="msg"><a href="#" data-act="sair">Sair da conta</a></p>`;
     return;
   }
   const cad = r === 'cadastro';
   c.innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a><h2 style="margin-top:14px">${cad ? 'Criar conta' : 'Entrar'}</h2>
-  <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email">
+  ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
+  <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
   <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="6" autocomplete="${cad ? 'new-password' : 'current-password'}">
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${cad ? 'Criar conta' : 'Entrar'}</button></div></form>
   <p class="msg" id="authmsg"></p>
@@ -203,9 +223,10 @@ function renderAuth(r) {
 }
 
 /* ================= app (painel) ================= */
-const NAV = () => [['painel', 'Painel'], ['agenda', 'Agenda'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']];
+const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
+  : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['clientes', seg().cli + 's'], ['ajustes', 'Minha conta']];
 function renderSide(r) {
-  $('#side').innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a>${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz"><b>${esc(S.biz.nome)}</b><br>${seg().nome} · plano ${plano().nome}<br><a href="#" data-act="sair">Sair</a></div>`;
+  $('#side').innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a>${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz"><b>${esc(S.biz.nome)}</b><br>${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a></div>`;
 }
 const head = (t, extra = '') => `<div class="vh"><h1>${t}</h1>${extra}</div>`;
 
@@ -216,6 +237,20 @@ function vPainel() {
   const pct = Math.min(100, Math.round(f.rec / (S.meta || 1) * 100));
   const dias = Math.ceil((parse(S.biz.teste) - parse(t)) / 864e5);
   const vazio = !S.ags.length;
+  if (!gestor()) {
+    const eu = f.com.find(x => x.p.id === S.meuPro) || { n: 0, v: 0, c: 0 };
+    return head(`Olá, ${esc((S.equipe[0]?.nome || '').split(' ')[0] || 'tudo bem')}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
+      `<p class="mut" style="margin-top:-8px">${esc(S.biz.nome)} · ${PAPEL[S.papel]}</p>
+      <div class="kpis">
+       <div class="kpi"><span>Seus atendimentos hoje</span><b>${hj.length}</b><small>${hj.filter(a => a.status === 'marcado').length} ainda por atender</small></div>
+       <div class="kpi"><span>Atendidos em ${MES[+mm - 1]}</span><b>${eu.n}</b><small>concluídos e pagos</small></div>
+       <div class="kpi"><span>Gerado no mês</span><b>${brl(eu.v)}</b><small>pelos seus atendimentos</small></div>
+       <div class="kpi"><span>Sua comissão no mês</span><b>${brl(eu.c)}</b><small>${S.equipe[0]?.com || 0}% do gerado</small></div>
+      </div>
+      <div class="cols"><div class="box"><h3>Seus próximos atendimentos <a class="btn s" href="#agenda">Abrir agenda</a></h3>${prox.length ? prox.map(rowAg).join('') : '<p class="mut">Nenhum horário marcado com você.</p>'}</div>
+      <div><div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>
+      <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div></div></div>`;
+  }
   return head(`Olá, ${esc(S.biz.nome)}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
     (S.biz.status === 'teste' ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
     (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s.</p></div>` : '') +
@@ -249,7 +284,7 @@ function vAgenda() {
     const ini = addD(d, -dt.getDay());
     body = `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addD(ini, i), as = S.ags.filter(a => a.data === x && a.status !== 'cancelado').sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="d ${x === today() ? 'hoje' : ''}" data-act="verdia" data-id="${x}"><b>${DOW[i]} ${dBR(x)}</b>${as.map(a => `<div class="e" style="${a.status === 'falta' ? 'border-left-color:var(--red)' : ''}">${a.hora} ${esc(byId('clientes', a.cli)?.nome.split(' ')[0])}</div>`).join('') || '<span class="mut" style="font-size:12px">Livre</span>'}</div>`; }).join('')}</div>`;
   }
-  return head('Agenda', ctl) + body;
+  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body;
 }
 function vClientes() {
   const vip = vipIds(), qq = ui.busca.toLowerCase();
@@ -262,7 +297,13 @@ function vServicos() {
 }
 function vEquipe() {
   const f = fin(today().slice(0, 7)), p = plano();
-  return head('Equipe', `<button class="btn p" data-act="pro">Novo profissional</button>`) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.</p><div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos no mês</th><th>Gerado no mês</th><th>Comissão no mês</th></tr></thead><tbody>${f.com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><b>${esc(x.p.nome)}</b></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c)}</td></tr>`).join('')}</tbody></table></div>`;
+  const acesso = pr => {
+    if (pr.uid === user.id) return '<span class="chip concluido">Você</span>';
+    const c = S.convites.find(x => x.pro === pr.id);
+    const txt = !c ? (pr.uid ? 'Com acesso' : 'Sem acesso') : c.aceito ? `Com acesso · ${PAPEL[c.papel]}` : 'Convite enviado';
+    return `<button class="btn s" data-act="acesso" data-id="${pr.id}">${txt}</button>`;
+  };
+  return head('Equipe', `<button class="btn p" data-act="pro">Novo profissional</button>`) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda no celular.' : ''}</p><div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos no mês</th><th>Gerado no mês</th><th>Comissão no mês</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${f.com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><b>${esc(x.p.nome)}</b></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c)}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 function vFin() {
   const m = ui.mes, f = fin(m), [y, mo] = m.split('-').map(Number), nd = new Date(y, mo, 0).getDate();
@@ -279,11 +320,12 @@ function vFin() {
 }
 function vAjustes() {
   const b = S.biz;
+  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="sair">Sair</button></div></div>`;
   return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3><form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
   <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
-  <h2 style="margin-top:10px">Plano de assinatura</h2><p class="mut">O pagamento recorrente ainda vai ser integrado (Stripe, Mercado Pago ou Asaas). Por segurança, o plano só muda quando o pagamento for confirmado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>
+  ${dono() ? `<h2 style="margin-top:10px">Plano de assinatura</h2><p class="mut">O pagamento recorrente ainda vai ser integrado (Stripe, Mercado Pago ou Asaas). Por segurança, o plano só muda quando o pagamento for confirmado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
   <div class="box" style="margin-top:24px"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><button class="btn" data-act="sair">Sair</button></div>`;
 }
 
@@ -351,10 +393,27 @@ function mCli(id) {
   <label for="c-ficha">${seg().ficha}</label><textarea id="c-ficha" name="ficha" placeholder="Alergias, preferências, observações importantes">${esc(c.ficha)}</textarea>
   <label for="c-notas">Anotações</label><textarea id="c-notas" name="notas" style="min-height:60px">${esc(c.notas)}</textarea>
   ${s && s.as.length ? `<h3 style="margin-top:16px">Histórico</h3>${[...s.as].sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora)).slice(0, 8).map(a => `<div class="row"><span class="t">${dBR(a.data)}</span><div class="g">${esc(byId('servicos', a.srv)?.nome)}<small>${esc(byId('equipe', a.pro)?.nome)}</small></div><span class="chip ${a.status}">${ST[a.status]}</span></div>`).join('')}` : ''}
-  ${foot(id ? 'delcli' : '')}</form>`);
+  ${foot(id && gestor() ? 'delcli' : '')}</form>`);
 }
 const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0 }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div>${foot(id ? 'delsrv' : '')}</form>`); };
 const mPro = id => { const p = id ? byId('equipe', id) : { nome: '', com: 40 }; modal(`<h2>${id ? 'Editar' : 'Novo'} profissional</h2><form data-form="pro" data-id="${id || ''}"><label for="e-nome">Nome</label><input id="e-nome" name="nome" required value="${esc(p.nome)}"><label for="e-com">Comissão (%)</label><input id="e-com" type="number" min="0" max="100" name="com" value="${p.com}">${foot(id && S.equipe.length > 1 ? 'delpro' : '')}</form>`); };
+function mAcesso(id) {
+  const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
+  if (!pr) return;
+  if (!c && !pr.uid) {
+    modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p class="mut" style="margin-top:0">A pessoa cria a conta com este e-mail e passa a ver a agenda no celular ou no computador.</p><form data-form="convite" data-id="${id}"><label for="cv-email">E-mail do profissional</label><input id="cv-email" name="email" type="email" required autocomplete="off" placeholder="nome@email.com">
+    <label for="cv-papel">O que pode fazer</label><select id="cv-papel" name="papel"><option value="profissional">Profissional: vê e organiza só a própria agenda</option><option value="admin">Administrador: vê tudo, inclusive financeiro</option></select>
+    <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Criar convite</button></div></form>`);
+    return;
+  }
+  if (c && !c.aceito) {
+    modal(`<h2>Convite de ${esc(pr.nome)}</h2><p style="margin-top:0">Convite para <b>${esc(c.email)}</b> (${PAPEL[c.papel].toLowerCase()}). Ainda não foi aceito.</p><p class="mut">Envie o link para a pessoa. Ela cria a conta com esse e-mail, confirma pelo e-mail que receber e já entra na equipe.</p><p class="mut" style="overflow-wrap:anywhere;font-size:13px">${esc(linkConvite(c.email))}</p>
+    <div class="acts"><button class="btn" data-act="delconvite" data-id="${c.id}" style="margin-right:auto;color:var(--red)">Cancelar convite</button><button class="btn" data-act="copyconvite" data-id="${id}">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msgConvite(pr, c))}">Enviar no WhatsApp</a></div>`);
+    return;
+  }
+  modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p style="margin-top:0">${c ? `Entra com <b>${esc(c.email)}</b> como ${PAPEL[c.papel].toLowerCase()}.` : 'Tem acesso ao app.'}</p><p class="mut">Ao remover, a pessoa deixa de ver o negócio na hora. Os atendimentos dela continuam na agenda.</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="remacesso" data-id="${id}" style="background:var(--red);border-color:var(--red)">Remover acesso</button></div>`);
+}
+const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convidado para a equipe de ${S.biz.nome} no Agendaí. Crie sua conta com o e-mail ${c.email} neste link: ${linkConvite(c.email)}`;
 const confirmar = (titulo, texto, act, id, botao = 'Confirmar') => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
 
 /* ================= render / rotas ================= */
@@ -368,7 +427,7 @@ function render() {
   if (carregando) { show('auth'); $('#authc').innerHTML = '<div class="loading">Carregando…</div>'; return; }
   if (!user) { show('auth'); renderAuth(r === 'cadastro' ? 'cadastro' : 'entrar'); return; }
   if (semNegocio || !S) { show('auth'); renderAuth('negocio'); return; }
-  if (!VIEWS[r]) { history.replaceState(null, '', '#painel'); r = 'painel'; }
+  if (!VIEWS[r] || !NAV().some(([k]) => k === r)) { history.replaceState(null, '', '#painel'); r = 'painel'; }
   show('app'); renderSide(r); $('#view').innerHTML = VIEWS[r]();
 }
 const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
@@ -389,6 +448,14 @@ const A = {
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
   atualizar: async () => { await recarregar(); toast('Agenda atualizada'); },
   cli: id => mCli(id), srv: id => mSrv(id),
+  acesso: id => mAcesso(id),
+  async delconvite(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
+  async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c.email)); } },
+  remacesso(id) { confirmar('Remover acesso?', `${esc(byId('equipe', id)?.nome)} não vai mais conseguir entrar neste negócio.`, 'remacessook', id, 'Remover acesso'); },
+  async remacessook(id) { close(); if (await q(db.rpc('remover_acesso', { p_profissional: id }))) { toast('Acesso removido'); await recarregar(); } },
+  trocarneg() { modal(`<h2>Trocar de negócio</h2>${S.lista.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b><small>${PAPEL[x.papel]}</small></div>${x.id === S.biz.id ? '<span class="chip concluido">Aberto</span>' : `<button class="btn s p" data-act="abrirneg" data-id="${x.id}">Abrir</button>`}</div>`).join('')}<div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Fechar</button></div>`); },
+  async abrirneg(id) { close(); lsSet(LS_NEG, id); carregando = true; render(); try { await carregarNegocio(); } catch (e) { toast(erroMsg(e)); } carregando = false; go('painel'); },
+  async verconvite() { carregando = true; render(); try { await carregarNegocio(); } catch (e) { toast(erroMsg(e)); } carregando = false; if (semNegocio) toast('Nenhum convite para ' + user.email + ' ainda'); go('painel'); },
   pro(id) { if (!id && S.equipe.length >= plano().pros) { modal(`<h2>Limite do plano</h2><p>O plano ${plano().nome} permite até ${plano().pros} profissional${plano().pros > 1 ? 'is' : ''}. Mude de plano para adicionar mais pessoas.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><a class="btn p" href="#ajustes">Ver planos</a></div>`); return; } mPro(id); },
   delcli() { const id = $('#mbox form').dataset.id; confirmar('Excluir cadastro?', 'O cadastro e todo o histórico de agendamentos dele serão apagados. Não dá para desfazer.', 'delcliok', id, 'Excluir'); },
   async delcliok(id) { close(); if (await q(db.from('clientes').delete().eq('id', id))) await recarregar(); },
@@ -445,7 +512,8 @@ const F = {
     if (!ok) { toast('Não foi possível criar o link. Tente outro nome.'); return; }
     const g = SEG[v.tipo];
     await q(db.from('servicos').insert(g.srv.map(([nome, dur, preco]) => ({ negocio_id: id, nome, duracao_min: dur, preco }))));
-    await q(db.from('profissionais').insert({ negocio_id: id, nome: v.pro.trim(), comissao: 0 }));
+    await q(db.from('profissionais').insert({ negocio_id: id, nome: v.pro.trim(), comissao: 0, user_id: user.id }));
+    lsSet(LS_NEG, id);
     await carregarNegocio(); go('painel'); toast('Negócio criado. Bem-vindo!');
   },
   async ag(v, id) {
@@ -478,6 +546,13 @@ const F = {
     const d = { nome: v.nome.trim(), comissao: Math.min(100, Math.max(0, +v.com || 0)) };
     const ok = id ? await q(db.from('profissionais').update(d).eq('id', id)) : await q(db.from('profissionais').insert({ ...d, negocio_id: S.biz.id }));
     if (ok) { close(); await recarregar(); }
+  },
+  async convite(v, id) {
+    const email = v.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('E-mail inválido'); return; }
+    if (email === (user.email || '').toLowerCase()) { toast('Esse é o seu e-mail. Convide o e-mail do profissional.'); return; }
+    if (!await q(db.from('convites').insert({ negocio_id: S.biz.id, profissional_id: id, email, papel: v.papel === 'admin' ? 'admin' : 'profissional' }))) return;
+    await recarregar(); mAcesso(id); toast('Convite criado. Agora envie o link.');
   },
   async desp(v) {
     if (await q(db.from('despesas').insert({ negocio_id: S.biz.id, descricao: v.desc.trim(), valor: +v.valor || 0, tipo: v.tipo, data: v.data || today() }))) { close(); ui.mes = (v.data || today()).slice(0, 7); await recarregar(); }
@@ -525,6 +600,7 @@ async function aoMudarSessao(session) {
   catch (e) { toast(erroMsg(e)); console.error(e); }
   carregando = false;
   const r = location.hash.slice(1);
+  if (user && conviteEmail) history.replaceState(null, '', location.pathname + location.hash);
   if (user && ['entrar', 'cadastro', ''].includes(r)) go('painel'); else render();
 }
 async function iniciar() {
