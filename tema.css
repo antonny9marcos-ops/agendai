@@ -243,3 +243,18 @@ h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight
 label.btn{position:relative;cursor:pointer;display:inline-flex;align-items:center}label.btn:focus-within{outline:2px solid var(--ink);outline-offset:2px}label.btn.ocupado{opacity:.6;pointer-events:none}
 .logo-up .btn{min-height:38px!important;height:38px;margin:0!important;font-size:14px!important}.logo-up .acts{align-items:center;gap:8px}
 @media(max-width:900px){#side .marca{display:none!important}}
+
+/* ===== Perfil da equipe (20/12/2026) ===== */
+.av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;display:inline-grid;place-items:center;font-size:16px;box-shadow:0 0 0 1px var(--line)}
+.av.mono{box-shadow:none}
+.av.p{width:28px;height:28px;font-size:13px}.av.g{width:56px;height:56px;font-size:22px}
+.pcel{display:flex;gap:12px;align-items:center}.pcel small{display:block;font-size:13px;max-width:28em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agpro{display:flex!important;align-items:center;gap:8px}
+.logo-prev.redondo{border-radius:50%}
+.optpro{display:flex!important;align-items:center;gap:12px;text-align:left}.optpro span{display:grid;gap:2px}
+.pcard{display:flex;gap:14px;align-items:center}.pcard div{display:grid;gap:2px}.pcard b{font-size:18px}.pcard small{color:var(--mut)}
+.fixo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:18px 0 4px}
+.dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.dl dt{color:var(--mut)}.dl dd{margin:0;font-weight:600}
+@media(max-width:760px){.pcel small{max-width:12em}}
+.chks{display:flex;flex-wrap:wrap;gap:10px 18px;margin:4px 0 2px}.chks .chk{margin:0!important}
+.logo-up .acts{justify-content:flex-start!important}
