@@ -46,6 +46,12 @@ Posicionamento: preço único e claro com WhatsApp incluído, cancelamento com u
 - `npx impeccable install` (depois `/impeccable init` no projeto) — crítica, auditoria e piso de qualidade.
 - `npx skills add Leonxlnx/taste-skill` — direção de arte e textos (a versão completa, com scripts, só roda aqui no Claude Code).
 
+## Imagens e vídeo (MCP Higgsfield, instalado pelo usuário em 20/12/2026)
+- Usar para a página de venda (cenas dos ramos com o app em uso, nada genérico), vídeos curtos de divulgação e imagens de exemplo em testes.
+- Nunca como prova falsa: nada de "foto de cliente", depoimento, logo de parceiro ou número inventado. Rotular amostras.
+- Nada de imagem decorativa sem relação com a mensagem, e nenhuma imagem no painel (modo Operar).
+- Mesma luz e estilo em todas as imagens de uma página; texto alternativo em todas; otimizar o peso (webp/avif) antes de publicar.
+
 ## Como testar
 - Não há build: abrir `index.html` por um servidor local (ex.: `npx serve .` ou `python3 -m http.server`) e testar no navegador, no tamanho de computador e de celular (390px).
 - Para testar sem o banco real, dá para interceptar o import do supabase-js e servir um cliente falso em memória (foi assim que as telas foram testadas no claude.ai).
