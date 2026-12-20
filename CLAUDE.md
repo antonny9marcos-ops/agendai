@@ -31,16 +31,14 @@ planos (essencial/profissional/equipe), negocios (por slug), membros (dono/admin
 Posicionamento: preço único e claro com WhatsApp incluído, cancelamento com um clique, app que não trava, painel que fala português. Documento completo: https://claude.ai/artifact/JM6SLB9afZUK7SVgXciVHR
 
 ## Design — situação atual (IMPORTANTE)
-- O site está com o **redesign premium v1** (marfim, preto e dourado; Cormorant Garamond + Manrope; símbolo "relógio aberto com visto"). **O usuário não gostou.** Não refine esse visual: a próxima etapa é uma direção nova.
-- Backups no GitHub: ramo `backup-design-original` (protótipo branco/vermelho) e ramo `backup-design-premium-v1`. Guia da marca premium em `docs/design/guia-marca-premium-v1.md` e no design system "Agendaí" (https://claude.ai/artifact/U9bL5BpKfFQCWgcp81TANa).
-- O usuário está juntando referências para montar uma **skill de design própria do Agendaí**. Já analisadas (ver `docs/design/referencias/`): Awwwards, Dribbble, os sites que ele escolheu (ellusioncreative.com, orionix.framer.website, marino.co.uk), a skill Impeccable e a Taste Skill. Pinterest foi descartado (exige login).
-- Gosto do usuário, pelos sites que escolheu: claro e arejado (fundo off-white ou cinza bem claro), títulos grandes e confiantes, tudo em pílula, cartões brancos com cantos grandes e sombra quase invisível, preto só como cor de ação, UM acento vivo e alegre. Pergunta em aberto: acento menta (Marino), vermelho (Orionix) ou laranja (Ellusion)?
-- Regras que valem para a próxima direção:
-  - Painel/agenda/lembretes = modo **Operar**: uma família sans bem ajustada, escala fixa, cor da marca na moldura (barra lateral ou fundo tingido) e um único "movimento assinatura"; controles e navegação padrão.
-  - Página de venda = modo **Persuadir**: ousada e com conceito próprio. Página do cliente = Operar com a marca do negócio.
-  - Tirar o que já fizemos de errado: barra colorida em um lado de cartões arredondados, rótulo em caixa alta acima de títulos, ▲▼↗ como ícones (usar SVG de uma biblioteca), mono como fantasia, cartões dentro de cartões.
-  - Contraste ≥4,5:1 em texto, foco visível, "reduzir movimento" respeitado, números tabulares.
-- Quando o usuário disser que terminou de mandar referências: montar a skill de design do Agendaí juntando `docs/design/referencias/`, propor 2–3 direções visuais com telas reais (painel, página do cliente, página de venda) e só aplicar a escolhida, salvando o visual atual em um ramo de backup.
+- Visual oficial desde 20/12/2026: **B · Folhinha com acento rosa #FF8DA1**, escolhido pelo usuário entre 3 direções (A menta, B laranja, C vermelho). Tudo em `tema.css` (carregado depois do CSS do `index.html`, sobrescreve os tokens). Fontes: Hanken Grotesk no app; Bricolage Grotesque só nos títulos da página de venda.
+- Movimento assinatura: dias como folhas de calendário com aba rosa (semana da agenda e escolha do dia na página do cliente). Rosa nunca vira cor de texto de alerta; texto rosa usa `--gold-ink` #b3264a. Texto em cima do rosa é sempre escuro (#1c1917, contraste 8:1); branco em rosa é proibido (2,2:1).
+- Os nomes antigos das variáveis continuam (`--gold` = rosa, `--gold-ink` = rosa escuro para texto) para não mexer no app.js.
+- As outras direções estão em `direcoes/` (a.css, c.css, b-laranja.css) só como referência; o ramo `redesign-propostas` tem o seletor `?dir=`.
+- Backups: `backup-design-original` (protótipo branco/vermelho), `backup-design-premium-v1` (marfim/preto/dourado, que o usuário não gostou) e `backup-antes-folhinha`.
+- Gosto do usuário: claro e arejado, títulos grandes e confiantes, pílulas, cartões brancos com cantos grandes e sombra quase invisível, preto só como cor de ação, UM acento vivo.
+- Regras: painel/agenda/lembretes = modo Operar (uma família sans, escala fixa, controles padrão); página de venda = Persuadir; página do cliente = Operar com a marca do negócio. Nada de barra colorida em um lado de cartões, rótulo em caixa alta acima de títulos, ▲▼ como ícones (usar SVG), cartões dentro de cartões. Contraste ≥4,5:1, foco visível, reduzir movimento, números tabulares.
+- Pendente: montar a skill de design do Agendaí a partir de `docs/design/referencias/` + esta direção; revisar logo (hoje: quadradinho rosa + "agendaí") e telas restantes (clientes, serviços, equipe, financeiro, ajustes).
 
 ## Skills para instalar neste Claude Code
 - `npx impeccable install` (depois `/impeccable init` no projeto) — crítica, auditoria e piso de qualidade.

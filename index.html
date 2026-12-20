@@ -7,12 +7,12 @@
 <meta name="description" content="Protótipo de app de agendamento por assinatura para negócios de vários ramos: beleza, barbearia, saúde, pet, fitness, aulas, automotivo e outros. O dono cria o negócio, gerencia agenda, clientes, serviços, equipe com comissões e financeiro, e compartilha uma página pública onde os clientes marcam horário. Parecido com Booksy e Minha Agenda, em visual elegante em marfim, preto e dourado.">
 <link rel="manifest" href="manifest.json">
 
-<meta name="theme-color" content="#1b1712">
+<meta name="theme-color" content="#f6f5f3">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Bricolage+Grotesque:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--surface:light-dark(#f6f2ea,#110f0c);--surface-raised:light-dark(#fffdf9,#1a1713);--surface-sunk:light-dark(#eee7db,#241f1a);--line:light-dark(#e2d9ca,#332d25);--line-strong:light-dark(#9a8c76,#6e6456);--ink:light-dark(#1b1712,#f2ece2);--ink-muted:light-dark(#6b6154,#a99e8e);--brand-noir:light-dark(#1b1712,#2b251e);--gold:light-dark(#b8935a,#c9a66b);--gold-ink:light-dark(#81602d,#d9bc88);--action:light-dark(#1b1712,#d4b47e);--on-action:light-dark(#f6f2ea,#1b1712);--success:light-dark(#2c6a4c,#7cc4a0);--danger:light-dark(#a33a2b,#ee8f7e);--info:light-dark(#4a6378,#9db4c8);--shadow-card:0 1px 2px rgb(27 23 18/.05),0 8px 24px rgb(27 23 18/.06);--shadow-pop:0 12px 40px rgb(27 23 18/.18);--font-display:"Cormorant Garamond","Cormorant",Georgia,serif;--font-ui:Manrope,"Segoe UI",system-ui,sans-serif;--bg:var(--surface);--card:var(--surface-raised);--pan:var(--surface-sunk);--mut:var(--ink-muted);--sl:var(--info);--ok:var(--success);--red:var(--danger)}
 @media (prefers-color-scheme:dark){:root{--shadow-card:0 1px 2px rgb(0 0 0/.4),0 8px 24px rgb(0 0 0/.35);--shadow-pop:0 12px 40px rgb(0 0 0/.6)}}
@@ -190,6 +190,6 @@ h2.sec{font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:
 <div id="toast" role="status"></div>
 
 <script type="module" src="app.js"></script>
-<script>(()=>{const d=new URLSearchParams(location.search).get("dir")||localStorage.getItem("agendai_dir");if(d&&/^[abc]$/.test(d)){localStorage.setItem("agendai_dir",d);document.write('<link rel="stylesheet" href="direcoes/'+d+'.css">')}})()</script>
+<link rel="stylesheet" href="tema.css">
 </body>
 </html>

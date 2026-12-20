@@ -1,0 +1,56 @@
+/* Tema oficial do Agendaí: B · Folhinha, acento rosa #FF8DA1 (escolhido em 20/12/2026). Hanken Grotesk no app; Bricolage Grotesque só nos títulos de venda. */
+:root{--surface:light-dark(#f6f5f3,#12100e);--surface-raised:light-dark(#ffffff,#1b1815);--surface-sunk:light-dark(#eeebe7,#24201c);--line:light-dark(#e5e0d9,#332d27);--line-strong:light-dark(#978f85,#6d655b);--ink:light-dark(#1c1917,#f3efe9);--ink-muted:light-dark(#655e56,#aca398);--brand-noir:light-dark(#1c1917,#f3efe9);--gold:light-dark(#ff8da1,#ff9fb0);--gold-ink:light-dark(#b3264a,#ffb3c1);--action:light-dark(#1c1917,#ff9fb0);--on-action:light-dark(#ffffff,#1c1917);--success:light-dark(#2c6f47,#78cf9b);--danger:light-dark(#a82b24,#ff958c);--info:light-dark(#3f5e76,#93b6d2);--shell:light-dark(#ffffff,#1b1815);--font-ui:"Hanken Grotesk","Segoe UI",system-ui,sans-serif;--font-display:"Bricolage Grotesque","Hanken Grotesk",system-ui,sans-serif;--shadow-card:0 1px 2px rgb(28 25 23/.05),0 8px 24px rgb(28 25 23/.05);--shadow-pop:0 18px 50px rgb(28 25 23/.18);--bg:var(--surface);--card:var(--surface-raised);--pan:var(--surface-sunk);--mut:var(--ink-muted);--sl:var(--info);--ok:var(--success);--red:var(--danger);}
+
+/* B · Folhinha — rosa #FF8DA1. Mundo: o calendário de parede do comércio do bairro, dia em número grande. Movimento assinatura: folhas de dia com aba rosa. */
+body{font-family:var(--font-ui);font-size:15px}
+h1,h2{font-family:var(--font-ui);font-weight:800;letter-spacing:-.03em;line-height:1.02}
+.hero h1,.band h2,#planos h2,.ph h1,.wrap>h2{font-family:var(--font-display);font-weight:700;letter-spacing:-.035em}
+.btn{border-radius:999px;font-weight:700}.btn.p{background:var(--action);border-color:var(--action);color:var(--on-action)}.btn:not(.p){border-color:var(--line-strong)}
+.logo{font-family:var(--font-display);font-weight:700;letter-spacing:-.03em}.logo em{color:var(--gold-ink)}
+#side{background:var(--shell);border-right:1px solid var(--line)}
+#side::before{content:"";display:block;height:6px;border-radius:6px;background:var(--gold);margin:0 8px 14px}
+.nav{color:var(--ink-muted);border-radius:12px}.nav.on{background:var(--surface);color:var(--ink)}.nav.on::before{background:var(--gold);width:4px}
+.vh h1{font-size:36px}
+.kpi{border-radius:18px;border:1px solid var(--line);box-shadow:none}.kpi b{font-weight:800;font-size:30px;letter-spacing:-.03em}
+.box{border-radius:20px}
+.meter i{background:var(--gold)}
+.banner{background:var(--ink);color:#fff;border-radius:18px}.banner .btn{background:var(--gold);border-color:var(--gold);color:#1c1917}
+.banner.lemb{background:color-mix(in srgb,var(--gold) 12%,var(--card));color:var(--ink);border:1px solid color-mix(in srgb,var(--gold) 35%,transparent)}.banner.lemb .btn{background:var(--action);color:var(--on-action);border-color:var(--action)}
+.dicas{background:var(--card);border:1px solid var(--line);color:var(--ink)}.dicas h3{font-family:var(--font-ui);color:var(--ink);font-size:20px}.dicas p{color:var(--ink)}.dicas b{color:var(--ink)}
+.vb .c i{background:color-mix(in srgb,var(--ink) 82%,transparent);border-radius:8px 8px 2px 2px}.vb .c i.hi{background:var(--gold)}.vb .c i.parcial{background:color-mix(in srgb,var(--ink) 25%,transparent)}
+.bars .br i{background:var(--gold)}
+/* assinatura: folhas de dia */
+.wk .d{background:var(--card);border-radius:14px;padding:0 0 8px;overflow:hidden;border:1px solid var(--line)}
+.wk .d b{background:var(--gold);color:#1c1917;padding:6px 8px;font-size:12px;letter-spacing:.02em}
+.wk .d.hoje{outline:0;border-color:var(--ink)}.wk .d.hoje b{background:var(--ink);color:#fff}
+.wk .d .e,.wk .d>span{margin:6px 8px 0;display:block}
+.agcol{background:var(--surface-sunk);border-radius:18px}
+.ag{border:1px solid var(--line)!important;border-radius:14px;box-shadow:none}
+.seg2{border-radius:999px}.seg2 button.on{background:var(--action);color:var(--on-action)}
+input,select,textarea{border-radius:12px}
+/* página do cliente */
+.ph{background:var(--card);color:var(--ink);border-radius:0;padding:32px 20px 24px;border-bottom:6px solid var(--gold)}
+.ph h1{color:var(--ink);font-size:46px}.ph h1::after{display:none}.ph p{color:var(--mut)}
+#pub h3{font-family:var(--font-ui);font-size:15px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--ink)}
+.opt{border-radius:14px}.opt.on{border:2px solid var(--ink);background:var(--card)}
+.days .opt{padding:0 0 10px;overflow:hidden;min-width:76px;border-radius:14px}
+.days .opt small{display:block;background:var(--gold);color:#1c1917;font-weight:800;padding:4px 0;margin-bottom:6px}
+.days .opt b{font-family:var(--font-display);font-size:24px;letter-spacing:-.02em}
+.days .opt.on small{background:var(--ink);color:#fff}
+/* página de venda */
+.hero h1{font-size:clamp(46px,6.4vw,88px)}
+.mock{background:var(--card);color:var(--ink);border-radius:24px;box-shadow:var(--shadow-pop);border-top:10px solid var(--gold)}.mock .bar{color:var(--mut)}
+.mi{background:var(--surface);color:var(--ink);border-radius:12px}.mi small{color:var(--mut)}.mi.r{background:color-mix(in srgb,var(--danger) 9%,var(--surface))}
+.band{background:var(--gold)}.band h2,.band p{color:#1c1917!important}.seg{border-radius:16px;border:0}
+.plan{border-radius:22px}.plan.hl{border:2px solid var(--gold);box-shadow:var(--shadow-pop)}
+.tag{background:var(--gold);color:#1c1917}
+#auth .card{border-radius:24px;border-top:8px solid var(--gold)}
+.logo img{display:none}.logo span::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:4px;background:var(--gold);margin-right:.22em;vertical-align:.08em}
+
+/* === correções comuns (no fim para vencer os estilos antigos) === */
+h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight:700!important;letter-spacing:-.01em!important;text-transform:none!important;color:var(--ink)!important}
+.kpi span{font-size:14px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important;color:var(--mut)!important}
+.dicas h3::before{display:none!important}
+.hero{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.hero h1{font-size:clamp(42px,5vw,70px)!important;line-height:1}
+@media(max-width:760px){.kpi b{font-size:24px!important}}
