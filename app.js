@@ -562,9 +562,24 @@ const A = {
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
   atualizar: async () => { await recarregar(); toast('Agenda atualizada'); },
   cli: id => mCli(id), srv: id => mSrv(id),
+  // abre a mensagem para editar antes de enviar
   lemb(id) {
     const a = byId('ags', id); if (!a) return;
-    window.open(lembrete(a), '_blank', 'noopener');
+    const c = byId('clientes', a.cli);
+    modal(`<h2>Lembrete para ${esc((c?.nome || 'cliente').split(' ')[0])}</h2>
+    <p class="mut" style="margin-top:0">Ajuste o texto do jeito que quiser. O WhatsApp abre com essa mensagem e você só aperta enviar.</p>
+    <label for="l-txt">Mensagem</label><textarea id="l-txt" rows="7" style="width:100%;resize:vertical">${esc(msgLembrete(a))}</textarea>
+    <p class="mut" style="font-size:13px;margin:6px 0 0"><a href="#" data-act="lembpadrao" data-id="${a.id}">Voltar ao texto padrão</a></p>
+    <div class="acts" style="margin-top:16px"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="lembenviar" data-id="${a.id}">Abrir no WhatsApp</button></div>`);
+    const t = $('#l-txt'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+  },
+  lembpadrao(id) { const a = byId('ags', id); if (a) $('#l-txt').value = msgLembrete(a); },
+  lembenviar(id) {
+    const a = byId('ags', id), txt = ($('#l-txt')?.value || '').trim();
+    if (!a) return;
+    if (!txt) { toast('Escreva a mensagem antes de enviar.'); return; }
+    window.open(wa(byId('clientes', a.cli)?.tel, txt), '_blank', 'noopener');
+    close();
     a.lemb = new Date().toISOString(); render();
     q(db.from('agendamentos').update({ lembrete_em: a.lemb }).eq('id', id));
   },
