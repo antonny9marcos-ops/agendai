@@ -129,6 +129,11 @@ h2.sec{font-size:19px;margin:6px 0 10px}.nota{font-size:13px;margin:10px 0 0}
 .vb .c span{position:absolute;bottom:-22px;font-size:12px;color:var(--mut)}
 .vb .c i:hover::after,.vb .c i:focus::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:5}
 .vb + .nota{margin-top:30px}
+.banner.lemb{background:color-mix(in srgb,var(--ok) 14%,var(--card));color:var(--ink);border:1px solid color-mix(in srgb,var(--ok) 40%,transparent)}.banner.lemb .btn{background:var(--ok);border-color:var(--ok)}
+.lrow .acts{align-items:center;justify-content:flex-end}.lrow .acts .chip{margin-right:4px}
+@media(max-width:600px){.lrow{display:grid;grid-template-columns:54px minmax(0,1fr)}.lrow .acts{grid-column:1/-1;justify-content:flex-start}}
+.row.prox{background:color-mix(in srgb,var(--ok) 10%,transparent);margin:0 -16px;padding-inline:16px}
+.ag .h{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .colch{display:flex;align-items:flex-end;gap:3px;height:140px;border-bottom:1px solid var(--line)}.colch i{flex:1;background:var(--sl);border-radius:3px 3px 0 0;min-height:2px}.colch i.hi{background:var(--red)}
 @media(max-width:900px){#app{grid-template-columns:minmax(0,1fr)}#side{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;overflow-x:auto;padding:6px;z-index:20;border-top:1px solid var(--line)}#side .logo,#side .biz{display:none}.nav{flex:none;font-size:14px;padding:0 12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}

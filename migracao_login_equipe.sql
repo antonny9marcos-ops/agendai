@@ -170,3 +170,11 @@ where p.negocio_id = n.id and p.user_id is null
   and p.id = (select id from public.profissionais x where x.negocio_id = n.id and x.ativo
               order by criado_em limit 1)
   and not exists (select 1 from public.profissionais y where y.negocio_id = n.id and y.user_id = n.criado_por);
+
+-- =====================================================================
+-- Lembretes em um toque (20/12/2026)
+-- =====================================================================
+alter table public.agendamentos
+  add column if not exists lembrete_em timestamptz,
+  add column if not exists confirmado_em timestamptz;
+-- pagina_publica passou a devolver também negocio.whatsapp (ver função no banco)

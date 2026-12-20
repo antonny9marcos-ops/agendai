@@ -71,7 +71,7 @@ let user = null;      // usuário logado
 let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
-const ui = { dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar' };
+const ui = { lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar' };
 const conviteEmail = new URLSearchParams(location.search).get('convite') || '';
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -157,7 +157,7 @@ async function carregarTudo() {
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '' }));
-  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem }));
+  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, lemb: a.lembrete_em, conf: a.confirmado_em }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
 async function recarregar() { try { await carregarTudo(); } catch (e) { toast(erroMsg(e)); } render(); }
@@ -170,7 +170,14 @@ function slots(data, pro, dur, ign) {
   for (let m = a; m + dur <= f; m += st) { if (m <= nm) continue; if (!busy(data, pro, m, dur, ign)) out.push(hm(m)); }
   return out;
 }
-const lembrete = a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv); return wa(c?.tel, `Olá, ${(c?.nome || '').split(' ')[0]}! Lembrete do seu horário de ${s?.nome} em ${S.biz.nome} no dia ${dBR(a.data)} às ${a.hora}. Responda para confirmar.`); };
+const quando = d => d === today() ? 'hoje' : d === addD(today(), 1) ? 'amanhã' : `${DOW[parse(d).getDay()].toLowerCase()}, ${dBR(d)}`;
+const msgLembrete = a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro), q = quando(a.data); return `Olá, ${(c?.nome || '').split(' ')[0]}! Passando para lembrar do seu horário em ${S.biz.nome}: ${s?.nome || 'atendimento'}${p && S.equipe.length > 1 ? ` com ${p.nome}` : ''}, ${q}${q === 'hoje' || q === 'amanhã' ? ` (${dBR(a.data)})` : ''} às ${a.hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.`; };
+const lembrete = a => wa(byId('clientes', a.cli)?.tel, msgLembrete(a));
+const temTel = a => digits(byId('clientes', a.cli)?.tel).length >= 10;
+const btnLemb = (a, cls = 's') => !temTel(a) ? `<button class="btn ${cls}" data-act="cli" data-id="${a.cli}" title="Cadastre o WhatsApp do cliente">Sem WhatsApp</button>` : `<button class="btn ${cls}" data-act="lemb" data-id="${a.id}">${a.lemb ? 'Reenviar' : 'Lembrete'}</button>`;
+const chipLemb = a => a.conf ? '<span class="chip concluido">Confirmou</span>' : a.lemb ? '<span class="chip">Lembrete enviado</span>' : '';
+const proxDiaAberto = () => { let d = addD(today(), 1); for (let i = 0; i < 7 && !S.biz.dias.includes(parse(d).getDay()); i++) d = addD(d, 1); return d; };
+const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !a.lemb && !a.conf);
 const inMes = (d, m) => d.slice(0, 7) === m;
 function fin(m) {
   const ags = S.ags.filter(a => inMes(a.data, m));
@@ -223,8 +230,8 @@ function renderAuth(r) {
 }
 
 /* ================= app (painel) ================= */
-const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
-  : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['clientes', seg().cli + 's'], ['ajustes', 'Minha conta']];
+const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
+  : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['ajustes', 'Minha conta']];
 function renderSide(r) {
   $('#side').innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a>${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz"><b>${esc(S.biz.nome)}</b><br>${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a></div>`;
 }
@@ -237,10 +244,12 @@ function vPainel() {
   const pct = Math.min(100, Math.round(f.rec / (S.meta || 1) * 100));
   const dias = Math.ceil((parse(S.biz.teste) - parse(t)) / 864e5);
   const vazio = !S.ags.length;
+  const ld = proxDiaAberto(), pl = pendLemb(ld), plHoje = pendLemb(t).filter(a => tm(a.hora) > nowMin());
+  const caixaLemb = (pl.length || plHoje.length) ? `<div class="banner lemb"><span><b>Lembretes:</b> ${pl.length ? `${pl.length} ${pl.length > 1 ? 'clientes' : 'cliente'} de ${quando(ld)} ainda sem lembrete` : ''}${pl.length && plHoje.length ? ' e ' : ''}${plHoje.length ? `${plHoje.length} de hoje` : ''}. Leva um toque cada.</span><a class="btn s" href="#lembretes">Enviar agora</a></div>` : '';
   if (!gestor()) {
     const eu = f.com.find(x => x.p.id === S.meuPro) || { n: 0, v: 0, c: 0 };
     return head(`Olá, ${esc((S.equipe[0]?.nome || '').split(' ')[0] || 'tudo bem')}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
-      `<p class="mut" style="margin-top:-8px">${esc(S.biz.nome)} · ${PAPEL[S.papel]}</p>
+      `<p class="mut" style="margin-top:-8px">${esc(S.biz.nome)} · ${PAPEL[S.papel]}</p>${caixaLemb}
       <div class="kpis">
        <div class="kpi"><span>Seus atendimentos hoje</span><b>${hj.length}</b><small>${hj.filter(a => a.status === 'marcado').length} ainda por atender</small></div>
        <div class="kpi"><span>Atendidos em ${MES[+mm - 1]}</span><b>${eu.n}</b><small>concluídos e pagos</small></div>
@@ -258,7 +267,7 @@ function vPainel() {
   const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
   return head(`Olá, ${esc(S.biz.nome)}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
     (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
-    (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
+    caixaLemb + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
     `<h2 class="sec">${MES[+mm - 1][0].toUpperCase() + MES[+mm - 1].slice(1)} até hoje</h2>
   <div class="kpis">
    <div class="kpi"><span>Faturamento</span><b>${brl(D.rec)}</b>${delta(D.rec, D.recAnt)}<div class="meter" title="Meta ${brl(S.meta)}"><i style="width:${pct}%"></i></div><small>${S.meta ? `${pct}% da meta de ${brl(S.meta)}` : '<a href="#financeiro">Definir meta do mês</a>'}</small></div>
@@ -341,13 +350,13 @@ function dash() {
 }
 function rowAg(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro);
-  return `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data) + '<br>' + a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)} · ${esc(p?.nome)}${a.origem === 'link' ? ' · pelo link' : ''}</small></div><a class="btn s" target="_blank" rel="noopener" href="${lembrete(a)}">Lembrete</a></div>`;
+  return `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data) + '<br>' + a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)} · ${esc(p?.nome)}${a.origem === 'link' ? ' · pelo link' : ''}</small></div>${chipLemb(a)}${btnLemb(a)}</div>`;
 }
 function agCard(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv);
-  const act = a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button><a class="btn s" target="_blank" rel="noopener" href="${lembrete(a)}">Lembrete</a><button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
+  const act = a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>${btnLemb(a)}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
     : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : a.status === 'concluido' && !a.pago ? `<button class="btn s" data-act="pago" data-id="${a.id}">Marcar como pago</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
-  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span class="chip ${a.status}">${ST[a.status]}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')} · ${s?.dur || 0} min · ${brl(val(a))}${a.origem === 'link' ? ' · pelo link' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
+  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} <span class="chip ${a.status}">${ST[a.status]}</span></span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')} · ${s?.dur || 0} min · ${brl(val(a))}${a.origem === 'link' ? ' · pelo link' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
 }
 function vAgenda() {
   const d = ui.dia, dt = parse(d);
@@ -360,6 +369,18 @@ function vAgenda() {
     body = `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addD(ini, i), as = S.ags.filter(a => a.data === x && a.status !== 'cancelado').sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="d ${x === today() ? 'hoje' : ''}" data-act="verdia" data-id="${x}"><b>${DOW[i]} ${dBR(x)}</b>${as.map(a => `<div class="e" style="${a.status === 'falta' ? 'border-left-color:var(--red)' : ''}">${a.hora} ${esc(byId('clientes', a.cli)?.nome.split(' ')[0])}</div>`).join('') || '<span class="mut" style="font-size:12px">Livre</span>'}</div>`; }).join('')}</div>`;
   }
   return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body;
+}
+function vLembretes() {
+  const d = ui.lembDia || proxDiaAberto(), dt = parse(d);
+  const lista = S.ags.filter(a => a.data === d && a.status === 'marcado').sort((a, b) => a.hora.localeCompare(b.hora));
+  const enviados = lista.filter(a => a.lemb || a.conf).length, conf = lista.filter(a => a.conf).length;
+  const prox = lista.find(a => !a.lemb && !a.conf && temTel(a));
+  const ctl = `<div class="ctl"><span class="seg2"><button class="${d === today() ? 'on' : ''}" data-act="lembdia" data-id="${today()}">Hoje</button><button class="${d === proxDiaAberto() ? 'on' : ''}" data-act="lembdia" data-id="${proxDiaAberto()}">${proxDiaAberto() === addD(today(), 1) ? 'Amanhã' : 'Próximo dia'}</button></span><input type="date" id="lembdia" value="${d}"></div>`;
+  return head('Lembretes', ctl) + `<p class="mut" style="margin-top:-8px">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]} · as mensagens saem do seu próprio WhatsApp, sem custo.</p>
+  ${lista.length ? `<div class="box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${enviados} de ${lista.length} lembretes enviados</b><span class="mut">${conf} ${conf === 1 ? 'confirmou' : 'confirmaram'}</span></div><div class="meter" style="height:10px"><i style="width:${Math.round(enviados / lista.length * 100)}%;background:var(--ok)"></i></div>
+  ${prox ? `<button class="btn p" style="width:100%;margin-top:14px" data-act="lemb" data-id="${prox.id}">Enviar próximo: ${esc(byId('clientes', prox.cli)?.nome)} às ${prox.hora}</button>` : enviados === lista.length ? '<p style="margin:12px 0 0"><b>Tudo enviado.</b> Quando o cliente responder, toque em "Confirmou".</p>' : ''}</div>
+  <div class="box" style="padding:4px 16px">${lista.map(a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro); return `<div class="row lrow ${prox && a.id === prox.id ? 'prox' : ''}"><span class="t">${a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)}${S.equipe.length > 1 ? ' · ' + esc(p?.nome) : ''}${temTel(a) ? '' : ' · sem WhatsApp cadastrado'}</small></div><div class="acts">${chipLemb(a)}${btnLemb(a, a.lemb ? 's' : 's p')}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : a.conf ? `<button class="btn s" data-act="desconf" data-id="${a.id}">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>` : `<div class="box"><p style="margin:0">Nenhum horário marcado para este dia.</p></div>`}
+  <p class="mut" style="font-size:14px">Como funciona: toque em <b>Lembrete</b>, o WhatsApp abre com a mensagem pronta e você só aperta enviar. O app marca quem já recebeu. Quando o cliente responder, toque em <b>Confirmou</b>.</p>`;
 }
 function vClientes() {
   const vip = vipIds(), qq = ui.busca.toLowerCase();
@@ -429,7 +450,7 @@ function renderPub() {
   const g = SEG[P.neg.tipo] || SEG.outros;
   const headH = `<div class="ph"><h1>${esc(P.neg.nome)}</h1><p>${g.nome} · atendimento das ${P.neg.abre.slice(0, 5)} às ${P.neg.fecha.slice(0, 5)}</p></div>`;
   if (P.ok) {
-    el.innerHTML = headH + `<h2>Horário confirmado</h2><p style="font-size:18px">${esc(P.ok.servico)} com ${esc(P.ok.profissional)}<br><b>${DOW[parse(P.ok.data).getDay()]}, ${dBR(P.ok.data)} às ${P.ok.hora}</b></p><p class="mut">Guarde esta mensagem. Se precisar remarcar, fale com o estabelecimento.</p><button class="btn p" data-act="pubnovo">Agendar outro horário</button>`; return;
+    el.innerHTML = headH + `<h2>Horário confirmado</h2><p style="font-size:18px">${esc(P.ok.servico)} com ${esc(P.ok.profissional)}<br><b>${DOW[parse(P.ok.data).getDay()]}, ${dBR(P.ok.data)} às ${P.ok.hora}</b></p>${digits(P.neg.whatsapp).length >= 10 ? `<a class="btn p" style="width:100%;margin-bottom:10px" target="_blank" rel="noopener" href="${wa(P.neg.whatsapp, `Olá! Acabei de agendar ${P.ok.servico} com ${P.ok.profissional} para ${DOW[parse(P.ok.data).getDay()].toLowerCase()}, ${dBR(P.ok.data)} às ${P.ok.hora}. Meu nome é ${P.ok.nome}.`)}">Confirmar pelo WhatsApp</a>` : ''}<p class="mut">Guarde esta mensagem. Se precisar remarcar, fale com o estabelecimento.</p><button class="btn" data-act="pubnovo">Agendar outro horário</button>`; return;
   }
   const s = P.servicos.find(x => x.id === P.srv);
   const dias = Array.from({ length: 21 }, (_, i) => addD(today(), i)).filter(d => P.neg.dias_atendimento.includes(parse(d).getDay())).slice(0, 14);
@@ -492,7 +513,7 @@ const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convida
 const confirmar = (titulo, texto, act, id, botao = 'Confirmar') => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
 
 /* ================= render / rotas ================= */
-const VIEWS = { painel: vPainel, agenda: vAgenda, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
+const VIEWS = { painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
 const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).hidden = x !== id; };
 function render() {
   if (P.slug) { show('pub'); renderPub(); return; }
@@ -523,6 +544,15 @@ const A = {
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
   atualizar: async () => { await recarregar(); toast('Agenda atualizada'); },
   cli: id => mCli(id), srv: id => mSrv(id),
+  lemb(id) {
+    const a = byId('ags', id); if (!a) return;
+    window.open(lembrete(a), '_blank', 'noopener');
+    a.lemb = new Date().toISOString(); render();
+    q(db.from('agendamentos').update({ lembrete_em: a.lemb }).eq('id', id));
+  },
+  async conf(id) { const a = byId('ags', id); a.conf = new Date().toISOString(); render(); await q(db.from('agendamentos').update({ confirmado_em: a.conf }).eq('id', id)); },
+  async desconf(id) { const a = byId('ags', id); a.conf = null; render(); await q(db.from('agendamentos').update({ confirmado_em: null }).eq('id', id)); },
+  lembdia(d) { ui.lembDia = d; render(); },
   acesso: id => mAcesso(id),
   async delconvite(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
   async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c.email)); } },
@@ -601,6 +631,7 @@ const F = {
     if (!v.hora) { toast('Escolha um horário livre'); return; }
     const s = byId('servicos', v.srv), inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + s.dur * 60000).toISOString();
     const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado' };
+    if (id) { const old = byId('ags', id); if (old && (old.data !== v.data || old.hora !== v.hora)) Object.assign(campos, { lembrete_em: null, confirmado_em: null }); }
     const ok = id ? await q(db.from('agendamentos').update(campos).eq('id', id))
       : await q(db.from('agendamentos').insert({ ...campos, negocio_id: S.biz.id, valor: s.preco }));
     if (!ok) return;
@@ -645,7 +676,7 @@ const F = {
     const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Confirmando…';
     const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro });
     if (error) { toast(erroMsg(error)); btn.disabled = false; await pubSlots(); return; }
-    P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, data: P.data, hora: P.hora };
+    P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, data: P.data, hora: P.hora, nome: v.nome.trim() };
     renderPub(); scrollTo(0, 0);
   }
 };
@@ -661,6 +692,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'dia' && t.value) { ui.dia = t.value; render(); }
   else if (t.id === 'mes' && t.value) { ui.mes = t.value; render(); }
+  else if (t.id === 'lembdia' && t.value) { ui.lembDia = t.value; render(); }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); fillHoras(null, f.dataset.id || undefined); }
 });
