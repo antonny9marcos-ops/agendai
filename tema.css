@@ -176,3 +176,21 @@ h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight
  #auth .card{padding:28px 22px;border-radius:26px}
 }
 @media(prefers-reduced-motion:no-preference){.l-leaf,.a-leaf{transition:transform .4s cubic-bezier(.2,.8,.2,1)}.l-stage:hover .l-leaf{transform:rotate(-2deg) translateY(-4px)}}
+
+/* ===== Tema escuro do celular (20/12/2026) =====
+   App, página do cliente e formulário de login acompanham o tema do celular.
+   A página inicial e o painel rosa do login ficam sempre claros (são peças de venda). */
+.banner:not(.lemb){background:light-dark(#1c1917,#2c2622);color:#fff}
+.wk .d.hoje b,.days .opt.on small{background:var(--ink);color:var(--surface)}
+.chip.vip{background:var(--gold);color:#1c1917}
+#land{color-scheme:light;color:var(--ink);background:var(--surface)}
+.a-art{color-scheme:light;color:#1c1917}
+#auth .card{background:var(--card)}
+#auth .card h2,#auth .card label{color:var(--ink)}
+#auth .card input,#auth .card select{background:var(--surface);color:var(--ink)}
+.l-phone,.l-leaf,.l-wpp{color-scheme:light}
+@media(prefers-color-scheme:dark){
+ .a-main{background:var(--surface)}
+ #auth .card{box-shadow:none;border:1px solid var(--line)}
+ .opt,.slots .opt,input,select,textarea{color:var(--ink)}
+}
