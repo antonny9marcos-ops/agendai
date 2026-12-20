@@ -38,3 +38,10 @@ Adicione `http://localhost:8000` nas Redirect URLs do Supabase se for testar cad
 - A pessoa cria a conta com esse e-mail, confirma pelo e-mail recebido e entra direto na equipe.
 - **Profissional**: vê e organiza só a própria agenda, vê clientes e a própria comissão. **Administrador**: vê tudo, menos assinatura e acessos.
 
+
+## Versões de design (backups)
+- `backup-design-original`: o visual do protótipo (branco e vermelho), antes do redesign.
+- `backup-design-premium-v1`: o redesign premium (marfim, preto e dourado) de 20/12/2026.
+- O guia da marca (cores, fontes, símbolo) fica no design system "Agendaí" no Claude.
+
+Para voltar a um visual, peça ao Claude para restaurar o `index.html` (e `logo.svg`, ícones e `manifest.json`) do ramo desejado. A lógica do app fica toda no `app.js` e não depende do visual.
