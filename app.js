@@ -531,7 +531,12 @@ const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).
 function render() {
   if (P.slug) { show('pub'); renderPub(); return; }
   let r = location.hash.slice(1) || 'inicio';
-  if (r === 'inicio' || r === 'planos') { show('land'); renderLand(); if (r === 'planos') $('#planos').scrollIntoView(); return; }
+  // seções da página inicial: o link leva até a seção, sem sair da página
+  if (['inicio', 'planos', 'como-funciona'].includes(r)) {
+    show('land'); renderLand();
+    if (r === 'inicio') scrollTo(0, 0); else $('#' + r).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return;
+  }
   if (!configured) { show('auth'); renderAuth(); return; }
   if (carregando) { show('auth'); $('#authc').innerHTML = '<div class="loading">Carregando…</div>'; return; }
   if (!user) { show('auth'); renderAuth(r === 'cadastro' ? 'cadastro' : 'entrar'); return; }
