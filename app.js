@@ -209,7 +209,7 @@ function renderAuth(r) {
   const c = $('#authc');
   if (!configured) { c.innerHTML = `<h2>Falta configurar</h2><p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> do Supabase em <code>SUPABASE_URL</code>.</p>`; return; }
   if (r === 'negocio') {
-    c.innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a><h2 style="margin-top:14px">Crie seu negócio</h2><p class="mut" style="margin-top:0">Você ganha 14 dias grátis do plano Profissional.</p>
+    c.innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2 style="margin-top:14px">Crie seu negócio</h2><p class="mut" style="margin-top:0">Você ganha 14 dias grátis do plano Profissional.</p>
     <form data-form="onb"><label for="o-nome">Nome do negócio</label><input id="o-nome" name="nome" required placeholder="Ex.: Studio Bella">
     <label for="o-tipo">Ramo</label><select id="o-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}">${s.nome}: ${s.ex}</option>`).join('')}</select>
     <label for="o-whats">WhatsApp do negócio</label><input id="o-whats" name="whats" inputmode="tel" placeholder="11 99999-0000">
@@ -220,7 +220,7 @@ function renderAuth(r) {
     return;
   }
   const cad = r === 'cadastro';
-  c.innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a><h2 style="margin-top:14px">${cad ? 'Criar conta' : 'Entrar'}</h2>
+  c.innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2 style="margin-top:14px">${cad ? 'Criar conta' : 'Entrar'}</h2>
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
   <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
   <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="6" autocomplete="${cad ? 'new-password' : 'current-password'}">
@@ -233,7 +233,7 @@ function renderAuth(r) {
 const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
   : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['ajustes', 'Minha conta']];
 function renderSide(r) {
-  $('#side').innerHTML = `<a class="logo" href="#inicio"><i>A</i>Agendaí</a>${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz"><b>${esc(S.biz.nome)}</b><br>${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a></div>`;
+  $('#side').innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a>${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz"><b>${esc(S.biz.nome)}</b><br>${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a></div>`;
 }
 const head = (t, extra = '') => `<div class="vh"><h1>${t}</h1>${extra}</div>`;
 
@@ -263,7 +263,7 @@ function vPainel() {
   const D = dash();
   const delta = (x, y) => { if (!y) return x ? '<small class="up">primeiro mês com dados</small>' : ''; const d = Math.round((x - y) / y * 100); return `<small class="${d >= 0 ? 'up' : 'down'}" title="Comparado com os dias 1 a ${D.diaHoje} de ${MES[D.mesAnt]}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}% vs 1–${D.diaHoje} ${MES[D.mesAnt].slice(0, 3)}</small>`; };
   const curto = v => v >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : brl(v);
-  const colunas = (vals, labels, hi, fmtv, parcial = -1) => { const mx = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals)); return `<div class="vb">${vals.map((v, i) => `<div class="c">${(i === top || i === hi) && v ? `<em>${curto(v)}</em>` : ''}<i class="${i === hi ? 'hi' : ''} ${i === parcial ? 'parcial' : ''}" style="height:${Math.max(v ? 3 : 0, v / mx * 100)}%" tabindex="0" data-tip="${labels[i]}: ${fmtv(v)}" aria-label="${labels[i]}: ${fmtv(v)}"></i><span>${labels[i]}</span></div>`).join('')}</div>`; };
+  const colunas = (vals, labels, hi, fmtv, parcial = -1) => { const mx = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals)); return `<div class="vb">${vals.map((v, i) => `<div class="c"><i class="${i === hi ? 'hi' : ''} ${i === parcial ? 'parcial' : ''}" style="height:${Math.max(v ? 3 : 0, v / mx * 100)}%" tabindex="0" data-tip="${labels[i]}: ${fmtv(v)}" aria-label="${labels[i]}: ${fmtv(v)}">${(i === top || i === hi) && v ? `<em>${curto(v)}</em>` : ''}</i><span>${labels[i]}</span></div>`).join('')}</div>`; };
   const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
   return head(`Olá, ${esc(S.biz.nome)}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
     (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
