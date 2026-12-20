@@ -71,7 +71,7 @@ let user = null;      // usuário logado
 let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
-const ui = { lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar' };
+const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar' };
 const conviteEmail = new URLSearchParams(location.search).get('convite') || '';
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -134,7 +134,8 @@ async function carregarNegocio() {
   semNegocio = false;
   const salvo = lsGet(LS_NEG), m = lista.find(x => x.negocios.id === salvo) || lista[0], n = m.negocios;
   S = {
-    biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento },
+    biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento,
+      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {} },
     papel: m.papel, lista: lista.map(x => ({ id: x.negocios.id, nome: x.negocios.nome, papel: x.papel })),
     meta: +n.meta_mensal, servicos: [], equipe: [], clientes: [], ags: [], despesas: [], convites: []
   };
@@ -152,11 +153,11 @@ async function carregarTudo() {
     gestor() ? todas(() => db.from('despesas').select('*').eq('negocio_id', n).order('data')) : vazio,
     dono() ? todas(() => db.from('convites').select('*').eq('negocio_id', n)) : vazio
   ]);
-  S.servicos = sv.map(s => ({ id: s.id, nome: s.nome, dur: s.duracao_min, preco: +s.preco }));
+  S.servicos = sv.map(s => ({ id: s.id, nome: s.nome, dur: s.duracao_min, preco: +s.preco, ret: s.retorno_dias || null }));
   S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id }));
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
-  S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '' }));
+  S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '', resg: c.fidelidade_resgates || 0, token: c.cartao_token, retAv: c.retorno_avisado_em || '' }));
   S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, lemb: a.lembrete_em, conf: a.confirmado_em }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
@@ -175,8 +176,54 @@ const ICON = {
   down: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>'
 };
 const quando = d => d === today() ? 'hoje' : d === addD(today(), 1) ? 'amanhã' : `${DOW[parse(d).getDay()].toLowerCase()}, ${dBR(d)}`;
-const msgLembrete = a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro), q = quando(a.data); return `Olá, ${(c?.nome || '').split(' ')[0]}! Passando para lembrar do seu horário em ${S.biz.nome}: ${s?.nome || 'atendimento'}${p && S.equipe.length > 1 ? ` com ${p.nome}` : ''}, ${q}${q === 'hoje' || q === 'amanhã' ? ` (${dBR(a.data)})` : ''} às ${a.hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.`; };
-const lembrete = a => wa(byId('clientes', a.cli)?.tel, msgLembrete(a));
+/* ================= modelos de mensagem ================= */
+const MODELOS = {
+  confirmacao: ['Confirmação do agendamento', 'Sai logo depois que você marca ou remarca um horário.', 'Olá, {nome}! Seu horário em {negocio} está marcado: {servico}, {dia} às {hora}. Qualquer dúvida, é só chamar por aqui.'],
+  lembrete: ['Lembrete do horário', 'Sai pela tela Lembretes, na véspera ou no dia.', 'Olá, {nome}! Passando para lembrar do seu horário em {negocio}: {servico}, {dia} às {hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.'],
+  retorno: ['Hora de voltar', 'Sai pela lista Hora de voltar, só para quem aceitou receber avisos.', 'Oi, {nome}! Já está na hora de marcar de novo: {servico}, em {negocio}. Escolha o melhor horário por aqui: {link}\n\n{fidelidade}'],
+  aniversario: ['Aniversário', 'Sai pelo botão Parabenizar no painel.', 'Feliz aniversário, {nome}! A equipe {negocio} deseja um dia incrível.']
+};
+const VARS = [['nome', 'primeiro nome'], ['servico', 'serviço'], ['dia', 'dia'], ['hora', 'hora'], ['profissional', 'quem atende'], ['negocio', 'seu negócio'], ['link', 'link de agendamento'], ['fidelidade', 'progresso do cartão'], ['cartao', 'link do cartão']];
+const modelo = k => (S.biz.modelos?.[k] || '').trim() || MODELOS[k][2];
+const semAcento = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// troca {nome}, {serviço} etc. pelos dados; espaços que sobrarem vazios somem
+const preencher = (t, v) => t.replace(/\{\s*([^{}\s]+)\s*\}/g, (m, k) => (semAcento(k) in v ? v[semAcento(k)] ?? '' : m)).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const primeiro = c => (c?.nome || '').split(' ')[0];
+const linkCartao = c => `${location.origin}${location.pathname}?cartao=${c.token}`;
+const DOWL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const diaTxt = d => { const q = quando(d); return q === 'hoje' || q === 'amanhã' ? `${q} (${dBR(d)})` : `${DOWL[parse(d).getDay()]}, ${dBR(d)}`; };
+const varsBase = c => ({ nome: primeiro(c), negocio: S.biz.nome, link: linkPublico(), cartao: S.biz.fid.ativa && c?.token ? linkCartao(c) : '', fidelidade: '', servico: '', dia: '', hora: '', profissional: '' });
+const varsAg = a => { const c = byId('clientes', a.cli); return { ...varsBase(c), servico: byId('servicos', a.srv)?.nome || 'atendimento', dia: diaTxt(a.data), hora: a.hora, profissional: byId('equipe', a.pro)?.nome || '' }; };
+const msgLembrete = a => preencher(modelo('lembrete'), varsAg(a));
+const msgAniv = c => preencher(modelo('aniversario'), varsBase(c));
+// cartão fidelidade (contado no servidor, com todo o histórico)
+async function cartaoDe(c) {
+  if (!S.biz.fid.ativa || !c?.token) return null;
+  const { data, error } = await db.rpc('cartao_fidelidade', { p_token: c.token });
+  if (error) console.error(error);
+  return data || null;
+}
+const txtFid = (k, c) => {
+  if (!k) return '';
+  const falta = k.meta - k.selos, pr = k.premio || 'um prêmio';
+  return (k.disponiveis > 0 ? `Você já tem ${k.disponiveis > 1 ? k.disponiveis + ' prêmios' : 'um prêmio'} para usar: ${pr}!` : `Faltam ${falta} atendimento${falta > 1 ? 's' : ''} para você ganhar ${pr}.`) + ` Veja seu cartão fidelidade: ${linkCartao(c)}`;
+};
+const ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const selosHtml = (k, cls = 'selos') => `<div class="${cls}" role="img" aria-label="${k.selos} de ${k.meta} selos">${Array.from({ length: k.meta }, (_, i) => `<span class="${i < k.selos ? 'on' : ''}">${i < k.selos ? ICON_OK : i + 1}</span>`).join('')}</div>`;
+// retorno: último atendimento concluído de um serviço com prazo de retorno
+const ultRet = c => S.ags.filter(a => a.cli === c.id && a.status === 'concluido' && byId('servicos', a.srv)?.ret).sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora))[0];
+const diasEntre = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+function horaDeVoltar() {
+  const t = today(), lim = addD(t, 3), out = [];
+  for (const c of S.clientes) {
+    const u = ultRet(c); if (!u) continue;
+    if (S.ags.some(a => a.cli === c.id && a.status === 'marcado' && a.data >= t)) continue;
+    const s = byId('servicos', u.srv), vence = addD(u.data, s.ret); if (vence > lim) continue;
+    const av = c.retAv ? local(c.retAv).data : '';
+    out.push({ c, u, s, vence, atraso: diasEntre(vence, t), avisado: av && av >= u.data ? av : '' });
+  }
+  return out.sort((a, b) => a.vence.localeCompare(b.vence));
+}
 const temTel = a => digits(byId('clientes', a.cli)?.tel).length >= 10;
 const btnLemb = (a, cls = 's') => !temTel(a) ? `<button class="btn ${cls}" data-act="cli" data-id="${a.cli}" title="Cadastre o WhatsApp do cliente">Sem WhatsApp</button>` : `<button class="btn ${cls}" data-act="lemb" data-id="${a.id}">${a.lemb ? 'Reenviar' : 'Lembrete'}</button>`;
 const chipLemb = a => a.conf ? '<span class="chip concluido">Confirmou</span>' : a.lemb ? '<span class="chip">Lembrete enviado</span>' : '';
@@ -298,10 +345,10 @@ function vPainel() {
   <div class="cols"><div class="box"><h3>Faturamento dos últimos 6 meses</h3>${D.m6.some(x => x.v) ? colunas(D.m6.map(x => x.v), D.m6.map(x => x.l), -1, brl, 5) + '<p class="mut nota">A barra clara é o mês atual, que ainda não terminou.</p>' : semDados}</div>
   <div class="box"><h3>Dias mais fortes</h3>${D.dow.some(v => v) ? colunas(D.dow, DOW, D.dow.indexOf(Math.max(...D.dow)), brl) + '<p class="mut nota">Faturamento por dia da semana nos últimos 90 dias.</p>' : semDados}</div></div>
   <div class="cols"><div class="box"><h3>Próximos atendimentos <a class="btn s" href="#agenda">Abrir agenda</a></h3>${prox.length ? prox.map(rowAg).join('') : '<p class="mut">Nenhum horário marcado. Compartilhe seu link de agendamento.</p>'}</div>
-  <div class="box"><h3>Chame de volta</h3><p class="mut" style="margin-top:0;font-size:14px">${seg().cli}s que não aparecem há mais de ${D.diasSumido} dias e não têm horário marcado.</p>${D.sumidos.length ? D.sumidos.map(x => `<div class="row"><div class="g"><b>${esc(x.c.nome)}</b><small>última visita ${dBR(x.ult)}/${x.ult.slice(2, 4)} · ${brl(x.tot)} no total</small></div>${x.c.tel ? `<a class="btn s" target="_blank" rel="noopener" href="${wa(x.c.tel, `Oi, ${x.c.nome.split(' ')[0]}! Sentimos sua falta aqui em ${S.biz.nome}. Que tal marcar um horário? É só escolher por aqui: ${linkPublico()}`)}">Chamar</a>` : ''}</div>`).join('') : '<p class="mut">Ninguém sumido por enquanto.</p>'}${D.retornoBase ? `<p class="mut nota">${D.retornoPct}% dos ${seg().cli.toLowerCase()}s novos dos últimos meses voltaram uma segunda vez (${D.retornoSim} de ${D.retornoBase}).</p>` : ''}</div></div>
+  <div class="box"><h3>Chame de volta</h3>${D.hv ? `<div class="banner lemb" style="margin:0 0 12px"><span><b>${D.hv}</b> ${D.hv > 1 ? `${seg().cli.toLowerCase()}s estão` : `${seg().cli.toLowerCase()} está`} no prazo de retorno do serviço.</span><button class="btn s" data-act="veravoltar">Ver lista</button></div>` : ''}<p class="mut" style="margin-top:0;font-size:14px">${seg().cli}s que não aparecem há mais de ${D.diasSumido} dias e não têm horário marcado${S.servicos.some(s => s.ret) ? ' (quem fez serviço com prazo de retorno aparece em Hora de voltar)' : ''}.</p>${D.sumidos.length ? D.sumidos.map(x => `<div class="row"><div class="g"><b>${esc(x.c.nome)}</b><small>última visita ${dBR(x.ult)}/${x.ult.slice(2, 4)} · ${brl(x.tot)} no total</small></div>${x.c.tel ? `<a class="btn s" target="_blank" rel="noopener" href="${wa(x.c.tel, `Oi, ${x.c.nome.split(' ')[0]}! Sentimos sua falta aqui em ${S.biz.nome}. Que tal marcar um horário? É só escolher por aqui: ${linkPublico()}`)}">Chamar</a>` : ''}</div>`).join('') : '<p class="mut">Ninguém sumido por enquanto.</p>'}${D.retornoBase ? `<p class="mut nota">${D.retornoPct}% dos ${seg().cli.toLowerCase()}s novos dos últimos meses voltaram uma segunda vez (${D.retornoSim} de ${D.retornoBase}).</p>` : ''}</div></div>
   <div class="cols"><div class="box"><h3>Serviços que mais faturam no mês</h3>${D.porS.length ? `<div class="bars">${D.porS.map(x => `<div class="br"><span>${esc(x.s.nome)}</span><div><i style="width:${x.v / D.porS[0].v * 100}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div>` : semDados}</div>
-  ${S.equipe.length > 1 ? `<div class="box"><h3>Equipe no mês</h3><div class="bars">${D.porP.map(x => `<div class="br"><span>${esc(x.p.nome)}</span><div><i style="width:${D.porP[0].v ? x.v / D.porP[0].v * 100 : 0}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div><p class="mut nota">Atendimentos concluídos e pagos. Comissões na tela <a href="#equipe">Equipe</a>.</p></div>` : `<div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div><a class="btn s" target="_blank" rel="noopener" href="${wa(c.tel, `Feliz aniversário, ${c.nome.split(' ')[0]}! A equipe ${S.biz.nome} deseja um dia incrível.`)}">Parabenizar</a></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>`}</div>
-  <div class="cols">${S.equipe.length > 1 ? `<div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div><a class="btn s" target="_blank" rel="noopener" href="${wa(c.tel, `Feliz aniversário, ${c.nome.split(' ')[0]}! A equipe ${S.biz.nome} deseja um dia incrível.`)}">Parabenizar</a></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>` : ''}
+  ${S.equipe.length > 1 ? `<div class="box"><h3>Equipe no mês</h3><div class="bars">${D.porP.map(x => `<div class="br"><span>${esc(x.p.nome)}</span><div><i style="width:${D.porP[0].v ? x.v / D.porP[0].v * 100 : 0}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div><p class="mut nota">Atendimentos concluídos e pagos. Comissões na tela <a href="#equipe">Equipe</a>.</p></div>` : `<div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div>${digits(c.tel).length >= 10 ? `<button class="btn s" data-act="aniv" data-id="${c.id}">Parabenizar</button>` : ''}</div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>`}</div>
+  <div class="cols">${S.equipe.length > 1 ? `<div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div>${digits(c.tel).length >= 10 ? `<button class="btn s" data-act="aniv" data-id="${c.id}">Parabenizar</button>` : ''}</div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>` : ''}
   <div class="box"><h3>Seu link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><div class="acts"><a class="btn p s" href="${esc(linkPublico())}" target="_blank" rel="noopener">Abrir</a><button class="btn s" data-act="copylink">Copiar link</button></div></div></div>`;
 }
 
@@ -343,7 +390,7 @@ function dash() {
   // clientes sumidos
   const diasSumido = 45, corte = addD(t, -diasSumido);
   const sumidos = S.clientes.map(c => { const st = cliStats(c); return { c, ult: st.ult, tot: st.tot }; })
-    .filter(x => x.ult && x.ult < corte && !S.ags.some(a => a.cli === x.c.id && a.status === 'marcado' && a.data >= t))
+    .filter(x => x.ult && x.ult < corte && !ultRet(x.c) && !S.ags.some(a => a.cli === x.c.id && a.status === 'marcado' && a.data >= t))
     .sort((a, b) => b.tot - a.tot).slice(0, 5);
   // 6 meses e dias da semana
   const m6 = Array.from({ length: 6 }, (_, i) => { const d = new Date(y, mo - 6 + i, 1), k = ymd(d).slice(0, 7), fim = `${k}-${pad(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())}`; return { l: MES[d.getMonth()].slice(0, 3), v: soma(pagos(k + '-01', fim)) + multas(k + '-01', fim) }; });
@@ -359,7 +406,7 @@ function dash() {
   if (sumidos.length) dicas.push(`<b>${sumidos.length} ${seg().cli.toLowerCase()}${sumidos.length > 1 ? 's' : ''}</b> que já gastaram ${brl(sumidos.reduce((s, x) => s + x.tot, 0))} com você não aparece${sumidos.length > 1 ? 'm' : ''} há mais de ${diasSumido} dias. Veja em "Chame de volta".`);
   if (aReceber > 0) dicas.push(`Tem <b>${brl(aReceber)}</b> de atendimentos ou multas sem pagamento registrado.`);
   if (ocup && ocup < 50 && dia >= 7) dicas.push(`A agenda está ${ocup}% ocupada: há espaço para mais ${seg().cli.toLowerCase()}s. Compartilhe seu link no Instagram e no WhatsApp.`);
-  return { diaHoje: dia, rec, recAnt, ticket, ticketAnt, n: pg.length, nAnt: pgA.length, mesAnt: dAnt.getMonth(), previsto, projecao: rec + previsto, ultimoDia, aReceber, aReceberN: devendo.length, ocup, perdido, cliNovos, cliVoltaram, retornoBase: base.length, retornoSim: voltou.length, retornoPct: base.length ? Math.round(voltou.length / base.length * 100) : 0, sumidos, diasSumido, m6, dow, porS, porP, dicas: dicas.slice(0, 4) };
+  return { diaHoje: dia, rec, recAnt, ticket, ticketAnt, n: pg.length, nAnt: pgA.length, mesAnt: dAnt.getMonth(), previsto, projecao: rec + previsto, ultimoDia, aReceber, aReceberN: devendo.length, ocup, perdido, cliNovos, cliVoltaram, retornoBase: base.length, retornoSim: voltou.length, retornoPct: base.length ? Math.round(voltou.length / base.length * 100) : 0, sumidos, diasSumido, hv: horaDeVoltar().filter(x => !x.avisado).length, m6, dow, porS, porP, dicas: dicas.slice(0, 4) };
 }
 function rowAg(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro);
@@ -383,17 +430,31 @@ function vAgenda() {
   }
   return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body;
 }
+const abasLemb = () => { const n = horaDeVoltar().filter(x => !x.avisado).length; return `<div class="seg2 abas" role="tablist"><button role="tab" aria-selected="${ui.lembAba !== 'voltar'}" class="${ui.lembAba !== 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="horarios">Horários marcados</button><button role="tab" aria-selected="${ui.lembAba === 'voltar'}" class="${ui.lembAba === 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="voltar">Hora de voltar${n ? ` <span class="n">${n}</span>` : ''}</button></div>`; };
 function vLembretes() {
+  if (ui.lembAba === 'voltar') return vVoltar();
   const d = ui.lembDia || proxDiaAberto(), dt = parse(d);
   const lista = S.ags.filter(a => a.data === d && a.status === 'marcado').sort((a, b) => a.hora.localeCompare(b.hora));
   const enviados = lista.filter(a => a.lemb || a.conf).length, conf = lista.filter(a => a.conf).length;
   const prox = lista.find(a => !a.lemb && !a.conf && temTel(a));
   const ctl = `<div class="ctl"><span class="seg2"><button class="${d === today() ? 'on' : ''}" data-act="lembdia" data-id="${today()}">Hoje</button><button class="${d === proxDiaAberto() ? 'on' : ''}" data-act="lembdia" data-id="${proxDiaAberto()}">${proxDiaAberto() === addD(today(), 1) ? 'Amanhã' : 'Próximo dia'}</button></span><input type="date" id="lembdia" value="${d}"></div>`;
-  return head('Lembretes', ctl) + `<p class="mut" style="margin-top:-8px">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]} · as mensagens saem do seu próprio WhatsApp, sem custo.</p>
+  return head('Lembretes', abasLemb()) + ctl + `<p class="mut">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]} · as mensagens saem do seu próprio WhatsApp, sem custo.</p>
   ${lista.length ? `<div class="box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${enviados} de ${lista.length} lembretes enviados</b><span class="mut">${conf} ${conf === 1 ? 'confirmou' : 'confirmaram'}</span></div><div class="meter" style="height:10px"><i style="width:${Math.round(enviados / lista.length * 100)}%;background:var(--ok)"></i></div>
   ${prox ? `<button class="btn p" style="width:100%;margin-top:14px" data-act="lemb" data-id="${prox.id}">Enviar próximo: ${esc(byId('clientes', prox.cli)?.nome)} às ${prox.hora}</button>` : enviados === lista.length ? '<p style="margin:12px 0 0"><b>Tudo enviado.</b> Quando o cliente responder, toque em "Confirmou".</p>' : ''}</div>
   <div class="box" style="padding:4px 16px">${lista.map(a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro); return `<div class="row lrow ${prox && a.id === prox.id ? 'prox' : ''}"><span class="t">${a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)}${S.equipe.length > 1 ? ' · ' + esc(p?.nome) : ''}${temTel(a) ? '' : ' · sem WhatsApp cadastrado'}</small></div><div class="acts">${chipLemb(a)}${btnLemb(a, a.lemb ? 's' : 's p')}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : a.conf ? `<button class="btn s" data-act="desconf" data-id="${a.id}">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>` : `<div class="box"><p style="margin:0">Nenhum horário marcado para este dia.</p></div>`}
   <p class="mut" style="font-size:14px">Como funciona: toque em <b>Lembrete</b>, o WhatsApp abre com a mensagem pronta e você só aperta enviar. O app marca quem já recebeu. Quando o cliente responder, toque em <b>Confirmou</b>.</p>`;
+}
+function vVoltar() {
+  const hv = horaDeVoltar(), pend = hv.filter(x => !x.avisado), feitos = hv.filter(x => x.avisado), temPrazo = S.servicos.some(s => s.ret);
+  const prazo = x => x.atraso > 0 ? `venceu há ${x.atraso} dia${x.atraso > 1 ? 's' : ''}` : x.atraso === 0 ? 'vence hoje' : `vence em ${-x.atraso} dia${x.atraso < -1 ? 's' : ''}`;
+  const botao = (x, cls) => !digits(x.c.tel) || digits(x.c.tel).length < 10 ? `<button class="btn s" data-act="cli" data-id="${x.c.id}">Sem WhatsApp</button>` : !x.c.av ? `<button class="btn s" data-act="cli" data-id="${x.c.id}" title="Só mande avisos de retorno para quem aceitou">Sem aceite</button>` : `<button class="btn s ${cls}" data-act="voltar" data-id="${x.c.id}">${x.avisado ? 'Chamar de novo' : 'Chamar'}</button>`;
+  const linha = (x, cls) => `<div class="row lrow"><span class="t">${dBR(x.vence)}</span><div class="g"><b>${esc(x.c.nome)}</b><small>${esc(x.s.nome)} em ${dBR(x.u.data)} · ${x.avisado ? `chamado em ${dBR(x.avisado)}` : prazo(x)}</small></div><div class="acts">${botao(x, cls)}</div></div>`;
+  const semAceite = pend.filter(x => !x.c.av).length;
+  return head('Lembretes', abasLemb()) + `<p class="mut">${seg().cli}s com o prazo de retorno vencido ou vencendo nos próximos 3 dias, sem horário marcado. O prazo de cada serviço fica em <a href="#servicos">Serviços</a>.</p>
+  ${!temPrazo ? `<div class="box"><h3>Defina os prazos de retorno</h3><p style="margin-top:0">Em <b>Serviços</b>, diga depois de quantos dias cada serviço precisa ser refeito (ex.: manutenção do gel, 21 dias; corte, 30 dias). O app passa a avisar aqui quem está na hora de voltar.</p><a class="btn p s" href="#servicos">Abrir Serviços</a></div>`
+    : `<div class="box" style="padding:4px 16px"><h3 style="margin:14px 0 4px">Para chamar <span class="mut" style="font-weight:400">· ${pend.length}</span></h3>${pend.length ? pend.map(x => linha(x, 'p')).join('') : '<p class="mut">Ninguém na hora de voltar agora.</p>'}</div>
+  ${feitos.length ? `<div class="box" style="padding:4px 16px"><h3 style="margin:14px 0 4px">Já chamados <span class="mut" style="font-weight:400">· ${feitos.length}</span></h3>${feitos.map(x => linha(x, '')).join('')}</div>` : ''}`}
+  <p class="mut" style="font-size:14px">Toque em <b>Chamar</b>: o WhatsApp abre com a mensagem pronta${S.biz.fid.ativa ? ', com o progresso do cartão fidelidade' : ''} e o link para agendar. Aviso de retorno é mensagem de divulgação, por isso só vai para quem aceitou receber${semAceite ? `. ${semAceite} ${semAceite > 1 ? 'pessoas ainda não aceitaram' : 'pessoa ainda não aceitou'}: dá para registrar o aceite na ficha, se ela concordar` : ''}.</p>`;
 }
 function vClientes() {
   const vip = vipIds(), qq = ui.busca.toLowerCase();
@@ -402,7 +463,7 @@ function vClientes() {
     `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Nome</th><th>WhatsApp</th><th>Visitas</th><th>Total gasto</th><th>Faltas</th><th>Última visita</th></tr></thead><tbody>${list.map(c => { const s = cliStats(c); return `<tr class="click" data-act="cli" data-id="${c.id}"><td><b>${esc(c.nome)}</b> ${vip.includes(c.id) ? '<span class="chip vip">Top cliente</span>' : ''}</td><td>${esc(c.tel)}</td><td>${s.vis}</td><td>${brl(s.tot)}</td><td>${s.falt}${s.pend ? ` <span class="chip falta">${brl(s.pend)} pendente</span>` : ''}</td><td>${s.ult ? dBR(s.ult) + '/' + s.ult.slice(2, 4) : '—'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">Nenhum ${seg().cli.toLowerCase()} encontrado.</td></tr>`}</tbody></table></div>`;
 }
 function vServicos() {
-  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${s.dur} min</td><td>${brl(s.preco)}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento.</p>`;
+  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${s.dur} min</td><td>${brl(s.preco)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento.</p>`;
 }
 function vEquipe() {
   const f = fin(today().slice(0, 7)), p = plano();
@@ -427,12 +488,28 @@ function vFin() {
   <div class="box"><h3>Por serviço</h3><div class="bars">${porS.map(x => `<div class="br"><span>${esc(x.s.nome)}</span><div><i style="width:${x.v / ms * 100}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div></div></div>
   <div class="box" style="padding-bottom:6px"><h3>Despesas do mês</h3><table class="stack"><thead><tr><th>Descrição</th><th>Tipo</th><th>Valor</th><th></th></tr></thead><tbody>${f.desp.map(d => `<tr><td>${esc(d.desc)}</td><td>${d.tipo === 'fixa' ? 'Fixa (todo mês)' : 'Variável'}</td><td>${brl(d.valor)}</td><td><button class="btn s" data-act="deldesp" data-id="${d.id}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhuma despesa.</td></tr>'}</tbody></table></div>`;
 }
+function boxFid() {
+  const f = S.biz.fid;
+  return `<div class="box" id="aj-fid"><h3>Cartão fidelidade</h3><p class="mut" style="margin-top:0">Cada atendimento concluído vira um selo. Ao completar a cartela, o ${seg().cli.toLowerCase()} ganha o prêmio. Cada pessoa tem um link para ver o próprio cartão, e o progresso vai junto na mensagem de retorno.</p>
+  <form data-form="fid"><label class="chk"><input type="checkbox" name="ativa" ${f.ativa ? 'checked' : ''}> <span>Usar cartão fidelidade</span></label>
+  <div class="grid2"><div><label for="fi-meta">Selos para ganhar</label><input id="fi-meta" name="meta" type="number" min="2" max="50" required value="${f.meta}"></div><div><label for="fi-premio">Prêmio</label><input id="fi-premio" name="premio" maxlength="80" placeholder="Ex.: uma esmaltação em gel grátis" value="${esc(f.premio)}"></div></div>
+  <label>Quais serviços valem selo</label><p class="mut" style="font-size:13px;margin:0 0 6px">Nenhum marcado = todos valem.</p><div class="acts">${S.servicos.map(sv => `<label class="chk" style="margin:0 12px 0 0"><input type="checkbox" name="srv_${sv.id}" ${f.srvs.includes(sv.id) ? 'checked' : ''}> <span>${esc(sv.nome)}</span></label>`).join('')}</div>
+  <label for="fi-desde">Contar atendimentos a partir de</label><input id="fi-desde" name="desde" type="date" value="${f.desde || today()}" style="max-width:220px"><p class="mut" style="font-size:13px;margin:4px 0 0">Use uma data antiga se quiser que os atendimentos que já aconteceram também contem.</p>
+  <div class="acts" style="margin-top:14px"><button class="btn p">Salvar cartão</button></div></form></div>`;
+}
+function boxModelos() {
+  return `<div class="box" id="aj-msg"><h3>Mensagens prontas</h3><p class="mut" style="margin-top:0">O texto que já vem escrito quando você manda uma mensagem pelo app. Dá para ajustar cada envio na hora. Toque num campo e depois numa etiqueta para colocar o dado no lugar.</p>
+  <div class="vars">${VARS.map(([k, t]) => `<button type="button" data-act="insvar" data-id="${k}" title="${t}">{${k}}</button>`).join('')}</div>
+  <form data-form="modelos">${Object.entries(MODELOS).map(([k, [nome, quando]]) => `<label for="mod-${k}">${nome}</label><p class="mut" style="font-size:13px;margin:0 0 6px">${quando}</p><textarea id="mod-${k}" name="${k}" rows="5" style="width:100%;resize:vertical">${esc(modelo(k))}</textarea><p style="font-size:13px;margin:4px 0 8px"><a href="#" data-act="modpadrao" data-id="${k}">Voltar ao texto padrão</a></p>`).join('')}
+  <div class="acts" style="margin-top:6px"><button class="btn p">Salvar mensagens</button></div></form></div>`;
+}
 function vAjustes() {
   const b = S.biz;
   if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="sair">Sair</button></div></div>`;
   return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3><form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
+  ${boxFid()}${boxModelos()}
   <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
   ${dono() ? `<h2 style="margin-top:10px">Plano de assinatura</h2><p class="mut">O pagamento recorrente ainda vai ser integrado (Stripe, Mercado Pago ou Asaas). Por segurança, o plano só muda quando o pagamento for confirmado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
   <div class="box" style="margin-top:24px"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><button class="btn" data-act="sair">Sair</button></div>`;
@@ -477,9 +554,56 @@ function renderPub() {
   <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
 }
 
+/* ================= cartão fidelidade do cliente (sem login) ================= */
+const K = { token: new URLSearchParams(location.search).get('cartao'), d: null, erro: null };
+async function cartaoIniciar() {
+  const { data, error } = await db.rpc('cartao_fidelidade', { p_token: K.token });
+  if (error || !data) K.erro = 'Este cartão não está disponível. Fale com o estabelecimento.';
+  else { K.d = data; document.title = `Cartão fidelidade · ${data.negocio.nome}`; }
+  renderCartao();
+}
+function renderCartao() {
+  const el = $('#pub');
+  if (K.erro) { el.innerHTML = `<div class="ph"><h1>Cartão fidelidade</h1></div><p style="margin-top:20px">${esc(K.erro)}</p>`; return; }
+  if (!K.d) { el.innerHTML = '<div class="loading">Carregando…</div>'; return; }
+  const k = K.d, falta = k.meta - k.selos, pr = k.premio || 'um prêmio';
+  const prox = k.proximo ? k.proximo.split(' ') : null;
+  const zap = digits(k.negocio.whatsapp).length >= 10;
+  el.innerHTML = `<div class="ph"><h1>${esc(k.negocio.nome)}</h1><p>Cartão fidelidade</p></div>
+  <div class="cartao">
+   <p class="k-oi">Olá, ${esc(k.cliente)}!</p>
+   ${k.disponiveis ? `<div class="k-premio"><b>Você tem ${k.disponiveis > 1 ? k.disponiveis + ' prêmios' : 'um prêmio'} para usar</b><span>${esc(pr.charAt(0).toUpperCase() + pr.slice(1))}. Avise no próximo atendimento.</span></div>` : ''}
+   <div class="k-card"><div class="k-top"><span>Seus selos</span><b>${k.selos} de ${k.meta}</b></div>${selosHtml(k, 'k-selos')}
+   <p class="k-falta">${falta === 1 ? 'Falta <b>1 atendimento</b>' : `Faltam <b>${falta} atendimentos</b>`} para você ganhar <b>${esc(pr)}</b>.</p></div>
+   ${k.servicos.length ? `<p class="mut">Valem selo: ${k.servicos.map(esc).join(', ')}.</p>` : ''}
+   ${prox ? `<p class="k-prox">Seu próximo horário: <b>${DOW[parse(prox[0]).getDay()].toLowerCase()}, ${dBR(prox[0])} às ${prox[1]}</b></p>` : ''}
+   <div class="acts k-acts"><a class="btn p" href="?agendar=${encodeURIComponent(k.negocio.slug)}">${prox ? 'Agendar outro horário' : 'Agendar meu horário'}</a>${zap ? `<a class="btn" target="_blank" rel="noopener" href="${wa(k.negocio.whatsapp, `Olá! Sou ${k.cliente} e estou vendo meu cartão fidelidade.`)}">Falar no WhatsApp</a>` : ''}</div>
+   <p class="mut lgpd">Cada atendimento concluído vale um selo. O cartão se atualiza sozinho; guarde este link.</p>
+  </div>`;
+}
+
 /* ================= modais ================= */
 function modal(h) { $('#mbox').innerHTML = h; $('#modal').hidden = false; $('#mbox').querySelector('input,select,textarea,button')?.focus(); }
 const close = () => { $('#modal').hidden = true; $('#mbox').innerHTML = ''; };
+// janela de mensagem: texto pronto para editar e abrir no WhatsApp
+function mMsg(o) {
+  ui.msg = o;
+  modal(`<h2>${esc(o.titulo)}</h2><p class="mut" style="margin-top:0">${o.sub || 'Ajuste o texto do jeito que quiser. O WhatsApp abre com essa mensagem e você só aperta enviar.'}</p>
+  <label for="l-txt">Mensagem</label><textarea id="l-txt" rows="8" style="width:100%;resize:vertical">${esc(o.padrao)}</textarea>
+  <p class="mut" style="font-size:13px;margin:6px 0 0"><a href="#" data-act="msgpadrao">Voltar ao texto padrão</a>${gestor() ? ' · o texto padrão muda em <a href="#ajustes">Ajustes</a>' : ''}</p>
+  <div class="acts" style="margin-top:16px"><button class="btn" data-act="close">${o.nao || 'Cancelar'}</button><button class="btn p" data-act="msgenviar">Abrir no WhatsApp</button></div>`);
+  const t = $('#l-txt'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+}
+// cartão fidelidade dentro da ficha do cliente
+async function preencherFid(c) {
+  const el = $('#fidbox'); if (!el) return;
+  const k = await cartaoDe(c), box = $('#fidbox'); if (!box) return;
+  if (!k) { box.innerHTML = '<p class="mut" style="margin:0">Não foi possível carregar o cartão agora.</p>'; return; }
+  const falta = k.meta - k.selos, tel = digits(c.tel).length >= 10;
+  box.innerHTML = `<div class="fid-h"><b>Cartão fidelidade</b><span class="mut">${k.selos} de ${k.meta}</span></div>${selosHtml(k)}
+  <p style="margin:0">${k.disponiveis ? `<b>${k.disponiveis > 1 ? k.disponiveis + ' prêmios' : '1 prêmio'} para usar:</b> ${esc(k.premio)}` : `Faltam <b>${falta}</b> para ganhar ${esc(k.premio)}.`}</p>
+  <div class="acts" style="margin-top:10px">${k.disponiveis ? `<button type="button" class="btn s p" data-act="resgatar" data-id="${c.id}">Registrar prêmio usado</button>` : ''}${tel ? `<button type="button" class="btn s" data-act="enviarcartao" data-id="${c.id}">Enviar cartão</button>` : ''}<button type="button" class="btn s" data-act="copycartao" data-id="${c.id}">Copiar link</button></div>`;
+}
 const foot = del => `<div class="acts">${del ? `<button type="button" class="btn" data-act="${del}" style="margin-right:auto;color:var(--red)">Excluir</button>` : ''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Salvar</button></div>`;
 
 function mAg(id) {
@@ -505,10 +629,12 @@ function mCli(id) {
   <label for="c-notas">Anotações</label><textarea id="c-notas" name="notas" style="min-height:60px">${esc(c.notas)}</textarea>
   <label class="chk" style="margin-top:14px"><input type="checkbox" name="avisos" ${c.av ? 'checked' : ''}> <span>Aceitou receber avisos de retorno e promoções pelo WhatsApp</span></label>
   <p class="mut" style="font-size:13px;margin:4px 0 0">${c.av && c.avEm ? `Aceite registrado em ${dBR(c.avEm.slice(0, 10))}/${c.avEm.slice(2, 4)} ${c.avOrig === 'link' ? 'pelo link de agendamento' : 'no app'}.` : 'Só marque se a pessoa concordou. Sem aceite, mande apenas lembretes do horário marcado.'}</p>
+  ${id && S.biz.fid.ativa ? '<div class="fid" id="fidbox"><p class="mut" style="margin:0">Carregando cartão fidelidade…</p></div>' : ''}
   ${s && s.as.length ? `<h3 style="margin-top:16px">Histórico</h3>${[...s.as].sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora)).slice(0, 8).map(a => `<div class="row"><span class="t">${dBR(a.data)}</span><div class="g">${esc(byId('servicos', a.srv)?.nome)}<small>${esc(byId('equipe', a.pro)?.nome)}</small></div><span class="chip ${a.status}">${ST[a.status]}</span></div>`).join('')}` : ''}
   ${foot(id && gestor() ? 'delcli' : '')}</form>`);
+  if (id && S.biz.fid.ativa) preencherFid(c);
 }
-const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0 }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div>${foot(id ? 'delsrv' : '')}</form>`); };
+const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0, ret: null }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div><label for="s-ret">Volta em quantos dias? <span class="mut" style="font-weight:400">(opcional)</span></label><input id="s-ret" type="number" min="1" max="365" name="ret" inputmode="numeric" placeholder="Ex.: 21" value="${s.ret || ''}"><p class="mut" style="font-size:13px;margin:4px 0 0">Para serviços que precisam ser refeitos, como manutenção do gel ou corte. O ${seg().cli.toLowerCase()} aparece em Lembretes &gt; Hora de voltar quando o prazo chegar. Deixe vazio se não precisa.</p>${foot(id ? 'delsrv' : '')}</form>`); };
 const mPro = id => { const p = id ? byId('equipe', id) : { nome: '', com: 40 }; modal(`<h2>${id ? 'Editar' : 'Novo'} profissional</h2><form data-form="pro" data-id="${id || ''}"><label for="e-nome">Nome</label><input id="e-nome" name="nome" required value="${esc(p.nome)}"><label for="e-com">Comissão (%)</label><input id="e-com" type="number" min="0" max="100" name="com" value="${p.com}">${foot(id && S.equipe.length > 1 ? 'delpro' : '')}</form>`); };
 function mAcesso(id) {
   const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
@@ -533,6 +659,7 @@ const confirmar = (titulo, texto, act, id, botao = 'Confirmar') => modal(`<h2>${
 const VIEWS = { painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
 const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).hidden = x !== id; };
 function render() {
+  if (K.token) { show('pub'); renderCartao(); return; }
   if (P.slug) { show('pub'); renderPub(); return; }
   let r = location.hash.slice(1) || 'inicio';
   // seções da página inicial: o link leva até a seção, sem sair da página
@@ -569,24 +696,38 @@ const A = {
   // abre a mensagem para editar antes de enviar
   lemb(id) {
     const a = byId('ags', id); if (!a) return;
-    const c = byId('clientes', a.cli);
-    modal(`<h2>Lembrete para ${esc((c?.nome || 'cliente').split(' ')[0])}</h2>
-    <p class="mut" style="margin-top:0">Ajuste o texto do jeito que quiser. O WhatsApp abre com essa mensagem e você só aperta enviar.</p>
-    <label for="l-txt">Mensagem</label><textarea id="l-txt" rows="7" style="width:100%;resize:vertical">${esc(msgLembrete(a))}</textarea>
-    <p class="mut" style="font-size:13px;margin:6px 0 0"><a href="#" data-act="lembpadrao" data-id="${a.id}">Voltar ao texto padrão</a></p>
-    <div class="acts" style="margin-top:16px"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="lembenviar" data-id="${a.id}">Abrir no WhatsApp</button></div>`);
-    const t = $('#l-txt'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+    mMsg({ titulo: `Lembrete para ${primeiro(byId('clientes', a.cli)) || 'cliente'}`, tel: byId('clientes', a.cli)?.tel, padrao: msgLembrete(a),
+      depois() { a.lemb = new Date().toISOString(); render(); q(db.from('agendamentos').update({ lembrete_em: a.lemb }).eq('id', id)); } });
   },
-  lembpadrao(id) { const a = byId('ags', id); if (a) $('#l-txt').value = msgLembrete(a); },
-  lembenviar(id) {
-    const a = byId('ags', id), txt = ($('#l-txt')?.value || '').trim();
-    if (!a) return;
+  msgpadrao() { if (ui.msg) $('#l-txt').value = ui.msg.padrao; },
+  msgenviar() {
+    const o = ui.msg, txt = ($('#l-txt')?.value || '').trim();
+    if (!o) return;
     if (!txt) { toast('Escreva a mensagem antes de enviar.'); return; }
-    window.open(wa(byId('clientes', a.cli)?.tel, txt), '_blank', 'noopener');
-    close();
-    a.lemb = new Date().toISOString(); render();
-    q(db.from('agendamentos').update({ lembrete_em: a.lemb }).eq('id', id));
+    window.open(wa(o.tel, txt), '_blank', 'noopener');
+    close(); ui.msg = null; o.depois?.();
   },
+  lembaba(x) { ui.lembAba = x; render(); },
+  veravoltar() { ui.lembAba = 'voltar'; go('lembretes'); },
+  async voltar(id) {
+    const x = horaDeVoltar().find(y => y.c.id === id); if (!x) return;
+    const t = modelo('retorno'), k = /\{\s*fidelidade\s*\}/i.test(t) ? await cartaoDe(x.c) : null;
+    const v = { ...varsBase(x.c), servico: x.s.nome, profissional: byId('equipe', x.u.pro)?.nome || '', fidelidade: txtFid(k, x.c) };
+    mMsg({ titulo: `Chamar ${primeiro(x.c)} de volta`, tel: x.c.tel, padrao: preencher(t, v),
+      depois() { x.c.retAv = new Date().toISOString(); render(); q(db.from('clientes').update({ retorno_avisado_em: x.c.retAv }).eq('id', id)); } });
+  },
+  aniv(id) { const c = byId('clientes', id); if (c) mMsg({ titulo: `Parabéns para ${primeiro(c)}`, tel: c.tel, padrao: msgAniv(c) }); },
+  async resgatar(id) {
+    const c = byId('clientes', id); if (!c) return;
+    if (await q(db.from('clientes').update({ fidelidade_resgates: c.resg + 1 }).eq('id', id))) { c.resg++; toast('Prêmio registrado como usado'); preencherFid(c); }
+  },
+  async enviarcartao(id) {
+    const c = byId('clientes', id), k = await cartaoDe(c); if (!k) return;
+    mMsg({ titulo: `Cartão de ${primeiro(c)}`, tel: c.tel, padrao: `Oi, ${primeiro(c)}! Este é o seu cartão fidelidade de ${S.biz.nome}. ${txtFid(k, c)}` });
+  },
+  async copycartao(id) { const l = linkCartao(byId('clientes', id)); try { await navigator.clipboard.writeText(l); toast('Link do cartão copiado'); } catch (e) { toast(l); } },
+  modpadrao(k) { const t = $(`#mod-${k}`); if (t) t.value = MODELOS[k][2]; },
+  insvar(v) { const t = ui.ta && document.contains(ui.ta) ? ui.ta : $('#mod-confirmacao'); if (!t) return; const a = t.selectionStart ?? t.value.length, b = t.selectionEnd ?? a, ins = (a && !/\s/.test(t.value[a - 1]) ? ' ' : '') + `{${v}}`; t.value = t.value.slice(0, a) + ins + t.value.slice(b); t.focus(); t.setSelectionRange(a + ins.length, a + ins.length); },
   async conf(id) { const a = byId('ags', id); a.conf = new Date().toISOString(); render(); await q(db.from('agendamentos').update({ confirmado_em: a.conf }).eq('id', id)); },
   async desconf(id) { const a = byId('ags', id); a.conf = null; render(); await q(db.from('agendamentos').update({ confirmado_em: null }).eq('id', id)); },
   lembdia(d) { ui.lembDia = d; render(); },
@@ -668,11 +809,16 @@ const F = {
     if (!v.hora) { toast('Escolha um horário livre'); return; }
     const s = byId('servicos', v.srv), inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + s.dur * 60000).toISOString();
     const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado' };
-    if (id) { const old = byId('ags', id); if (old && (old.data !== v.data || old.hora !== v.hora)) Object.assign(campos, { lembrete_em: null, confirmado_em: null }); }
+    const old = id ? byId('ags', id) : null, mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
+    if (id && mudou) Object.assign(campos, { lembrete_em: null, confirmado_em: null });
+    const novoId = id || uuid();
     const ok = id ? await q(db.from('agendamentos').update(campos).eq('id', id))
-      : await q(db.from('agendamentos').insert({ ...campos, negocio_id: S.biz.id, valor: s.preco }));
+      : await q(db.from('agendamentos').insert({ ...campos, id: novoId, negocio_id: S.biz.id, valor: s.preco }));
     if (!ok) return;
     close(); ui.dia = v.data; toast(id ? 'Horário reagendado' : 'Agendamento criado'); await recarregar();
+    // oferece mandar a confirmação logo em seguida
+    const a = byId('ags', novoId), c = a && byId('clientes', a.cli);
+    if (a && mudou && digits(c?.tel).length >= 10) mMsg({ titulo: id ? 'Avisar da mudança?' : 'Mandar confirmação?', sub: `${id ? 'Horário reagendado' : 'Agendamento criado'}. Quer avisar ${esc(primeiro(c))} pelo WhatsApp? O texto já está pronto; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: preencher(modelo('confirmacao'), varsAg(a)) });
   },
   async falta(v, id) { close(); await upAg(id, { status: 'falta', multa: +v.multa || 0, multa_paga: false }, 'Falta registrada'); },
   async cli(v, id) {
@@ -683,7 +829,7 @@ const F = {
     if (ok) { close(); await recarregar(); }
   },
   async srv(v, id) {
-    const d = { nome: v.nome.trim(), duracao_min: Math.max(5, +v.dur || 30), preco: +v.preco || 0 };
+    const d = { nome: v.nome.trim(), duracao_min: Math.max(5, +v.dur || 30), preco: +v.preco || 0, retorno_dias: +v.ret ? Math.min(365, Math.max(1, Math.round(+v.ret))) : null };
     const ok = id ? await q(db.from('servicos').update(d).eq('id', id)) : await q(db.from('servicos').insert({ ...d, negocio_id: S.biz.id }));
     if (ok) { close(); await recarregar(); }
   },
@@ -711,6 +857,20 @@ const F = {
       Object.assign(S.biz, { nome: v.nome.trim(), tipo: v.tipo, whats: digits(v.whats), abre: v.abre, fecha: v.fecha, dias }); toast('Dados salvos'); render();
     }
   },
+  async fid(v) {
+    const meta = Math.round(+v.meta), premio = (v.premio || '').trim(), ativa = !!v.ativa;
+    if (!(meta >= 2 && meta <= 50)) { toast('Use de 2 a 50 selos'); return; }
+    if (ativa && !premio) { toast('Escreva qual é o prêmio'); $('#fi-premio')?.focus(); return; }
+    const srvs = S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id), desde = v.desde || today();
+    if (await q(db.from('negocios').update({ fidelidade_ativa: ativa, fidelidade_meta: meta, fidelidade_premio: premio, fidelidade_servicos: srvs, fidelidade_desde: desde }).eq('id', S.biz.id))) {
+      S.biz.fid = { ativa, meta, premio, srvs, desde }; toast(ativa ? 'Cartão fidelidade ligado' : 'Cartão salvo (desligado)'); render();
+    }
+  },
+  async modelos(v) {
+    const m = {};
+    for (const k of Object.keys(MODELOS)) { const t = (v[k] || '').trim(); if (t && t !== MODELOS[k][2]) m[k] = t.slice(0, 1000); }
+    if (await q(db.from('negocios').update({ modelos: m }).eq('id', S.biz.id))) { S.biz.modelos = m; toast('Mensagens salvas'); render(); }
+  },
   async pub(v, _id, f) {
     const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Confirmando…';
     const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro, p_aceite: !!v.aceite });
@@ -736,6 +896,7 @@ document.addEventListener('change', e => {
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); fillHoras(null, f.dataset.id || undefined); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { ui.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) { } } });
+document.addEventListener('focusin', e => { if (e.target.id?.startsWith('mod-')) ui.ta = e.target; });
 addEventListener('hashchange', () => { close(); render(); });
 
 /* ================= início ================= */
@@ -752,6 +913,7 @@ async function aoMudarSessao(session) {
 async function iniciar() {
   const slug = new URLSearchParams(location.search).get('agendar');
   if (!configured) { carregando = false; render(); return; }
+  if (K.token) { render(); await cartaoIniciar(); return; }
   if (slug) { P.slug = slug; render(); await pubIniciar(slug); return; }
   carregarPlanos().then(() => { if (!$('#land').hidden) renderLand(); });
   render();

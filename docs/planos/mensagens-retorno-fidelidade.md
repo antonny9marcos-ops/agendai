@@ -17,14 +17,15 @@ Sugestão de uma possível usuária (manicure, unha em gel), em áudio repassado
 
 - 20/12/2026: **caixinha de aceite (LGPD)** na página de agendamento, sempre começa desmarcada (aceite pré-marcado não vale pela LGPD nem para a Meta), com aviso de como os dados são usados e "cancele respondendo SAIR". Fica gravado no cliente (`aceita_avisos`, data e origem link/app); o dono pode marcar ou tirar na ficha do cliente. Mensagens de promoção/retorno só podem ir para quem tem aceite.
 
-## Fase 1 (grátis) — aguardando o "pode fazer" do usuário
-1. Prazo de retorno por serviço (ex.: "Manutenção do gel: volta em 21 dias"). Generaliza o "Chame de volta" (hoje fixo em 45 dias).
-2. Lista "Hora de voltar" na tela Lembretes, um toque abre o WhatsApp com mensagem editável + link de agendamento + progresso da fidelidade.
-3. Cartão fidelidade: regra configurável ("a cada 5 manutenções, ganha 1 esmaltação"), conta pelos atendimentos concluídos, selos na ficha da cliente.
-4. Cartão fidelidade digital: página da cliente com os selinhos (estilo folhinha rosa), enviada como link no lugar da foto.
-5. Modelos de mensagem editáveis e salvos (Ajustes > Mensagens): confirmação, lembrete, aniversário, retorno, com espaços {nome} {serviço} {dia} {hora} {profissional} {link}.
-6. Confirmação logo após salvar um agendamento (abre o WhatsApp com a mensagem pronta e editável).
+## Fase 1 (grátis) — feita e publicada em 20/12/2026
+1. Prazo de retorno por serviço (Serviços > "Volta em quantos dias?", coluna `servicos.retorno_dias`).
+2. Lembretes > aba "Hora de voltar": quem tem prazo vencido ou vencendo em 3 dias e nada marcado. "Chamar" abre o WhatsApp com mensagem editável + link de agendamento + progresso do cartão. Só para quem tem aceite (LGPD); registra `clientes.retorno_avisado_em` e passa para "Já chamados". Painel mostra quantos estão no prazo; "Chame de volta" (45 dias) não repete quem tem serviço com prazo.
+3. Cartão fidelidade (Ajustes): liga/desliga, selos para ganhar, prêmio, quais serviços contam, contar a partir de uma data. Conta no servidor (função `cartao_fidelidade`, todo o histórico). Selos e "Registrar prêmio usado" na ficha (`clientes.fidelidade_resgates`).
+4. Página do cartão da cliente: `?cartao=<token>` (token secreto por cliente, `clientes.cartao_token`), só primeiro nome, selos, prêmio disponível, próximo horário, botões Agendar e WhatsApp. Segue o tema do celular.
+5. Mensagens prontas editáveis em Ajustes (confirmação, lembrete, hora de voltar, aniversário) com etiquetas {nome} {servico} {dia} {hora} {profissional} {negocio} {link} {fidelidade} {cartao}. Guardadas em `negocios.modelos` (só o que difere do padrão).
+6. Depois de criar ou reagendar um horário, abre a confirmação pronta para mandar ("Agora não" para pular).
 7. ~~Caixinha de consentimento (LGPD)~~ feito.
+Migração: `migracao_retorno_fidelidade.sql` (+ coluna `retorno_avisado_em`).
 
 ## Fase 2 (planos pagos, API oficial)
 - Disparo automático no dia certo (retorno, véspera, logo após agendar), com a imagem do cartão fidelidade no topo.
