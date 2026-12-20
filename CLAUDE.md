@@ -12,7 +12,7 @@ App de agendamento por assinatura (inspirado em Booksy e Minha Agenda), responsi
 
 - Site no ar: https://antonny9marcos-ops.github.io/agendai/ (GitHub Pages, branch `main`).
 - Código: `index.html` (todo o CSS), `app.js` (toda a lógica, JS puro com módulos ES), `config.js` (URL e chave publishable do Supabase), `sw.js` (cache; aumente a versão `agendai-vN` a cada publicação), `manifest.json`, `logo.svg`, `icon-192.png`, `icon-512.png`.
-- Banco: Supabase, projeto **Projeto_Agenda** (ref `nmwooowqezuvimrbggsi`, região sa-east-1). Estrutura em `supabase_schema.sql` + `migracao_login_equipe.sql` + `migracao_consentimento.sql` + `migracao_retorno_fidelidade.sql` (todos já aplicados no projeto real).
+- Banco: Supabase, projeto **Projeto_Agenda** (ref `nmwooowqezuvimrbggsi`, região sa-east-1). Estrutura em `supabase_schema.sql` + `migracao_login_equipe.sql` + `migracao_consentimento.sql` + `migracao_retorno_fidelidade.sql` + `migracao_logo.sql` (todos já aplicados no projeto real).
 - Publicar = commit + push na `main`.
 
 ### Banco (resumo)
@@ -22,6 +22,7 @@ planos (essencial/profissional/equipe), negocios (por slug), membros (dono/admin
 - Login por e-mail, cadastro do negócio com 8 ramos, agenda dia/semana, clientes com ficha por ramo, serviços, equipe com comissões, financeiro com despesas e meta, link público de agendamento (`?agendar=slug`).
 - Login da equipe por convite (Equipe > Acesso ao app; link enviado por WhatsApp; troca de negócio quando a pessoa está em mais de um).
 - Painel com dashboard: mês até hoje comparado aos mesmos dias do mês anterior, ticket médio, previsão do mês, a receber, ocupação, faltas, frases automáticas, gráficos de 6 meses e dias da semana, "Chame de volta" (sumidos há 45+ dias) e rankings.
+- Logo do negócio (20/12/2026): no cadastro e em Ajustes. O app transforma a imagem num ícone quadrado de 512px (fundo branco, escuro para logo clara, ou a cor do fundo da própria imagem) e guarda no bucket público `logos` do Storage (pasta = id do negócio; só dono/admin enviam). `negocios.logo_url`. Aparece no topo do menu (com o nome do negócio; "feito com agendaí" pequeno no rodapé), no topo do celular, na página de agendamento e no cartão. `aplicarMarca()` troca o manifesto (blob) e o apple-touch-icon: o painel instala com nome e ícone do negócio; a página `?agendar=slug` e o cartão instalam como app do negócio para a cliente.
 - Lembretes em um toque (tela Lembretes): abre o WhatsApp do próprio negócio com a mensagem pronta, registra envio e confirmação; botão "Confirmar pelo WhatsApp" na página do cliente.
 
 ### Próximos passos (ordem decidida pela pesquisa)

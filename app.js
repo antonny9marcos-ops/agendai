@@ -89,6 +89,52 @@ const wa = (tel, msg) => { let d = digits(tel); if (d.length <= 11) d = '55' + d
 const linkPublico = () => `${location.origin}${location.pathname}?agendar=${encodeURIComponent(S.biz.slug)}`;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 3000); }
 
+/* ================= marca do negócio: logo, ícone e manifesto ================= */
+// transforma a imagem enviada num ícone quadrado de 512px (o mesmo arquivo serve para o app e para o celular)
+async function prepararLogo(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error('Escolha uma imagem (PNG, JPG ou WebP)');
+  if (file.size > 10e6) throw new Error('Imagem muito grande: use uma de até 10 MB');
+  const url = URL.createObjectURL(file), img = new Image(); img.src = url;
+  try { await img.decode(); } catch (e) { throw new Error('Não consegui abrir essa imagem. Tente PNG ou JPG.'); } finally { URL.revokeObjectURL(url); }
+  const w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+  // amostra pequena para decidir o fundo
+  const a = document.createElement('canvas'); a.width = a.height = 32; const ax = a.getContext('2d', { willReadFrequently: true }); ax.drawImage(img, 0, 0, 32, 32);
+  const px = ax.getImageData(0, 0, 32, 32).data; let lum = 0, n = 0, transp = 0;
+  for (let i = 0; i < px.length; i += 4) { if (px[i + 3] < 128) { transp++; continue; } lum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255; n++; }
+  let fundo = '#ffffff', escala = 0.64;
+  if (transp < 8) { const c = px.slice(0, 3); fundo = `rgb(${c[0]},${c[1]},${c[2]})`; escala = 0.8; }   // imagem com fundo próprio: continua o fundo dela
+  else if (n && lum / n > 0.82) fundo = '#1c1917';                                                      // logo clara sem fundo: fundo escuro
+  const M = 512, k = Math.min(M * escala / w, M * escala / h), dw = w * k, dh = h * k;
+  const cv = document.createElement('canvas'); cv.width = cv.height = M; const cx = cv.getContext('2d');
+  cx.fillStyle = fundo; cx.fillRect(0, 0, M, M); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, (M - dw) / 2, (M - dh) / 2, dw, dh);
+  return await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('Não consegui preparar a imagem')), 'image/png'));
+}
+const caminhoLogo = u => (u || '').split('/object/public/logos/')[1]?.split('?')[0] || '';
+async function enviarLogo(negId, file, antiga) {
+  const blob = await prepararLogo(file), path = `${negId}/icone-${Date.now()}.png`;
+  const up = await db.storage.from('logos').upload(path, blob, { contentType: 'image/png', cacheControl: '31536000', upsert: false });
+  if (up.error) throw up.error;
+  const url = db.storage.from('logos').getPublicUrl(path).data.publicUrl;
+  const { error } = await db.from('negocios').update({ logo_url: url }).eq('id', negId); if (error) throw error;
+  if (caminhoLogo(antiga)) db.storage.from('logos').remove([caminhoLogo(antiga)]);
+  return url;
+}
+const marcaHtml = (nome, logo, href) => `<a class="marca" href="${href}">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="mono" aria-hidden="true">${esc((nome || '?').trim().charAt(0).toUpperCase())}</span>`}<b>${esc(nome)}</b></a>`;
+// nome e ícone do app quando instalado no celular (Android/Chrome pelo manifesto; iPhone pelo apple-touch-icon)
+let manUrl = null;
+function aplicarMarca(nome, logo, inicio) {
+  const base = location.origin + location.pathname, abs = f => new URL(f, base).href;
+  const curto = nome.length <= 15 ? nome : (nome.split(' ').reduce((t, w) => (t + ' ' + w).trim().length <= 15 ? (t + ' ' + w).trim() : t, '') || nome.slice(0, 15));
+  const icons = logo ? [{ src: logo, sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: logo, sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
+    : [{ src: abs('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: abs('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any maskable' }];
+  const man = { id: base + (inicio.startsWith('?') ? inicio : ''), name: nome, short_name: curto, start_url: base + inicio, scope: base, display: 'standalone', background_color: '#f6f5f3', theme_color: '#f6f5f3', icons };
+  if (manUrl) URL.revokeObjectURL(manUrl);
+  manUrl = URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' }));
+  const link = (rel, href) => { let l = document.querySelector(`link[rel="${rel}"]`); if (!l) { l = document.createElement('link'); l.rel = rel; document.head.append(l); } l.href = href; };
+  link('manifest', manUrl); link('apple-touch-icon', logo || abs('icon-192.png')); if (logo) link('icon', logo);
+  let m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (!m) { m = document.createElement('meta'); m.name = 'apple-mobile-web-app-title'; document.head.append(m); } m.content = curto;
+}
+
 function erroMsg(e) {
   if (!e) return 'Algo deu errado';
   if (e.code === '23P01') return 'Esse profissional já tem um atendimento nesse horário';
@@ -135,10 +181,11 @@ async function carregarNegocio() {
   const salvo = lsGet(LS_NEG), m = lista.find(x => x.negocios.id === salvo) || lista[0], n = m.negocios;
   S = {
     biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento,
-      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {} },
+      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {}, logo: n.logo_url || '' },
     papel: m.papel, lista: lista.map(x => ({ id: x.negocios.id, nome: x.negocios.nome, papel: x.papel })),
     meta: +n.meta_mensal, servicos: [], equipe: [], clientes: [], ags: [], despesas: [], convites: []
   };
+  aplicarMarca(S.biz.nome, S.biz.logo, '#painel');
   await carregarTudo();
   if (aceitos > 0) setTimeout(() => toast(aceitos > 1 ? 'Você entrou em novas equipes' : `Você entrou na equipe de ${S.biz.nome}`), 400);
 }
@@ -271,6 +318,7 @@ function renderAuth(r) {
   if (r === 'negocio') {
     c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você ganha 14 dias grátis do plano Profissional.</p>
     <form data-form="onb"><label for="o-nome">Nome do negócio</label><input id="o-nome" name="nome" required placeholder="Ex.: Studio Bella">
+    <label for="o-logo">Logo <span class="mut" style="font-weight:400">(opcional)</span></label><div class="logo-up"><span class="logo-prev" id="o-prev" aria-hidden="true"></span><div><label class="btn s" for="o-logo">Escolher imagem<input id="o-logo" class="sr" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label><p class="mut" style="font-size:13px;margin:6px 0 0">Aparece no app e na sua página de agendamento, e vira o ícone quando instalar no celular.</p></div></div>
     <label for="o-tipo">Ramo</label><select id="o-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}">${s.nome}: ${s.ex}</option>`).join('')}</select>
     <label for="o-whats">WhatsApp do negócio</label><input id="o-whats" name="whats" inputmode="tel" placeholder="11 99999-0000">
     <label for="o-pro">Seu nome (primeiro profissional)</label><input id="o-pro" name="pro" required placeholder="Ex.: Ana">
@@ -293,7 +341,7 @@ function renderAuth(r) {
 const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
   : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['ajustes', 'Minha conta']];
 function renderSide(r) {
-  $('#side').innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a>${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz"><b>${esc(S.biz.nome)}</b><br>${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a></div>`;
+  $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
 }
 const head = (t, extra = '') => `<div class="vh"><h1>${t}</h1>${extra}</div>`;
 
@@ -506,7 +554,9 @@ function boxModelos() {
 function vAjustes() {
   const b = S.biz;
   if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="sair">Sair</button></div></div>`;
-  return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3><form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
+  return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3>
+  <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
+  <form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
   ${boxFid()}${boxModelos()}
@@ -522,6 +572,7 @@ async function pubIniciar(slug) {
   const { data, error } = await db.rpc('pagina_publica', { p_slug: slug });
   if (error || !data) { P.erro = 'Não encontramos este link de agendamento.'; renderPub(); return; }
   P.neg = data.negocio; P.servicos = data.servicos; P.pros = data.profissionais; document.title = P.neg.nome + ' · Agendar';
+  aplicarMarca(P.neg.nome, P.neg.logo || '', '?agendar=' + encodeURIComponent(slug));
   renderPub();
 }
 async function pubSlots() {
@@ -538,7 +589,7 @@ function renderPub() {
   if (P.erro) { el.innerHTML = `<div class="ph"><h1>Agendaí</h1></div><p>${esc(P.erro)}</p>`; return; }
   if (!P.neg) { el.innerHTML = '<div class="loading">Carregando…</div>'; return; }
   const g = SEG[P.neg.tipo] || SEG.outros;
-  const headH = `<div class="ph"><h1>${esc(P.neg.nome)}</h1><p>${g.nome} · atendimento das ${P.neg.abre.slice(0, 5)} às ${P.neg.fecha.slice(0, 5)}</p></div>`;
+  const headH = `<div class="ph">${P.neg.logo ? `<img class="ph-logo" src="${esc(P.neg.logo)}" alt="">` : ''}<h1>${esc(P.neg.nome)}</h1><p>${g.nome} · atendimento das ${P.neg.abre.slice(0, 5)} às ${P.neg.fecha.slice(0, 5)}</p></div>`;
   if (P.ok) {
     el.innerHTML = headH + `<h2>Horário confirmado</h2><p style="font-size:18px">${esc(P.ok.servico)} com ${esc(P.ok.profissional)}<br><b>${DOW[parse(P.ok.data).getDay()]}, ${dBR(P.ok.data)} às ${P.ok.hora}</b></p>${digits(P.neg.whatsapp).length >= 10 ? `<a class="btn p" style="width:100%;margin-bottom:10px" target="_blank" rel="noopener" href="${wa(P.neg.whatsapp, `Olá! Acabei de agendar ${P.ok.servico} com ${P.ok.profissional} para ${DOW[parse(P.ok.data).getDay()].toLowerCase()}, ${dBR(P.ok.data)} às ${P.ok.hora}. Meu nome é ${P.ok.nome}.`)}">Confirmar pelo WhatsApp</a>` : ''}<p class="mut">Guarde esta mensagem. Se precisar remarcar, fale com o estabelecimento.</p><button class="btn" data-act="pubnovo">Agendar outro horário</button>`; return;
   }
@@ -559,7 +610,7 @@ const K = { token: new URLSearchParams(location.search).get('cartao'), d: null, 
 async function cartaoIniciar() {
   const { data, error } = await db.rpc('cartao_fidelidade', { p_token: K.token });
   if (error || !data) K.erro = 'Este cartão não está disponível. Fale com o estabelecimento.';
-  else { K.d = data; document.title = `Cartão fidelidade · ${data.negocio.nome}`; }
+  else { K.d = data; document.title = `Cartão fidelidade · ${data.negocio.nome}`; aplicarMarca(data.negocio.nome, data.negocio.logo || '', '?cartao=' + encodeURIComponent(K.token)); }
   renderCartao();
 }
 function renderCartao() {
@@ -569,7 +620,7 @@ function renderCartao() {
   const k = K.d, falta = k.meta - k.selos, pr = k.premio || 'um prêmio';
   const prox = k.proximo ? k.proximo.split(' ') : null;
   const zap = digits(k.negocio.whatsapp).length >= 10;
-  el.innerHTML = `<div class="ph"><h1>${esc(k.negocio.nome)}</h1><p>Cartão fidelidade</p></div>
+  el.innerHTML = `<div class="ph">${k.negocio.logo ? `<img class="ph-logo" src="${esc(k.negocio.logo)}" alt="">` : ''}<h1>${esc(k.negocio.nome)}</h1><p>Cartão fidelidade</p></div>
   <div class="cartao">
    <p class="k-oi">Olá, ${esc(k.cliente)}!</p>
    ${k.disponiveis ? `<div class="k-premio"><b>Você tem ${k.disponiveis > 1 ? k.disponiveis + ' prêmios' : 'um prêmio'} para usar</b><span>${esc(pr.charAt(0).toUpperCase() + pr.slice(1))}. Avise no próximo atendimento.</span></div>` : ''}
@@ -673,7 +724,7 @@ function render() {
   if (!user) { show('auth'); renderAuth(r === 'cadastro' ? 'cadastro' : 'entrar'); return; }
   if (semNegocio || !S) { show('auth'); renderAuth('negocio'); return; }
   if (!VIEWS[r] || !NAV().some(([k]) => k === r)) { history.replaceState(null, '', '#painel'); r = 'painel'; }
-  show('app'); renderSide(r); $('#view').innerHTML = VIEWS[r]();
+  show('app'); renderSide(r); $('#view').innerHTML = `<div class="mtop">${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}</div>` + VIEWS[r]();
 }
 const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
 
@@ -747,6 +798,11 @@ const A = {
   desp() { modal(`<h2>Nova despesa</h2><form data-form="desp"><label for="d-desc">Descrição</label><input id="d-desc" name="desc" required><div class="grid2"><div><label for="d-val">Valor (R$)</label><input id="d-val" type="number" min="0" step="0.01" name="valor" required></div><div><label for="d-tipo">Tipo</label><select id="d-tipo" name="tipo"><option value="variavel">Variável</option><option value="fixa">Fixa (repete todo mês)</option></select></div></div><label for="d-data">Data</label><input id="d-data" type="date" name="data" value="${ui.mes === today().slice(0, 7) ? today() : ui.mes + '-01'}">${foot()}</form>`); },
   async deldesp(id) { if (await q(db.from('despesas').delete().eq('id', id))) await recarregar(); },
   meta() { modal(`<h2>Meta de faturamento</h2><form data-form="meta"><label for="m-v">Meta mensal (R$)</label><input id="m-v" type="number" min="0" step="100" name="meta" value="${S.meta}">${foot()}</form>`); },
+  semlogo() { confirmar('Remover a logo?', 'O app volta a mostrar a inicial do nome. Quem já instalou no celular pode continuar vendo o ícone antigo até reinstalar.', 'semlogook', '', 'Remover logo'); },
+  async semlogook() {
+    close(); const antiga = S.biz.logo;
+    if (await q(db.from('negocios').update({ logo_url: null }).eq('id', S.biz.id))) { if (caminhoLogo(antiga)) db.storage.from('logos').remove([caminhoLogo(antiga)]); S.biz.logo = ''; aplicarMarca(S.biz.nome, '', '#painel'); toast('Logo removida'); render(); }
+  },
   plano(id) { const p = PLANOS.find(x => x.id === id); modal(`<h2>Plano ${p.nome}</h2><p>O pagamento da assinatura ainda está sendo integrado. Quando estiver pronto, este botão vai abrir o pagamento e o plano muda automaticamente depois da confirmação.</p><div class="acts"><button class="btn p" data-act="close">Entendi</button></div>`); },
   async copylink() { const l = linkPublico(); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
   async sair() { await db.auth.signOut(); },
@@ -797,6 +853,7 @@ const F = {
     await q(db.from('servicos').insert(g.srv.map(([nome, dur, preco]) => ({ negocio_id: id, nome, duracao_min: dur, preco }))));
     await q(db.from('profissionais').insert({ negocio_id: id, nome: v.pro.trim(), comissao: 0, user_id: user.id }));
     lsSet(LS_NEG, id);
+    if (v.logo?.size) { try { await enviarLogo(id, v.logo); } catch (e) { toast('Negócio criado, mas a logo não subiu: ' + erroMsg(e) + '. Tente de novo em Ajustes.'); } }
     await carregarNegocio(); go('painel'); toast('Negócio criado. Bem-vindo!');
   },
   async ag(v, id) {
@@ -854,7 +911,7 @@ const F = {
     const dias = DOW.map((_, i) => i).filter(i => v['dia' + i]);
     if (!dias.length) { toast('Escolha pelo menos um dia de atendimento'); return; }
     if (await q(db.from('negocios').update({ nome: v.nome.trim(), tipo: v.tipo, whatsapp: digits(v.whats), abre: v.abre, fecha: v.fecha, dias_atendimento: dias }).eq('id', S.biz.id))) {
-      Object.assign(S.biz, { nome: v.nome.trim(), tipo: v.tipo, whats: digits(v.whats), abre: v.abre, fecha: v.fecha, dias }); toast('Dados salvos'); render();
+      Object.assign(S.biz, { nome: v.nome.trim(), tipo: v.tipo, whats: digits(v.whats), abre: v.abre, fecha: v.fecha, dias }); aplicarMarca(S.biz.nome, S.biz.logo, '#painel'); toast('Dados salvos'); render();
     }
   },
   async fid(v) {
@@ -892,6 +949,16 @@ document.addEventListener('change', e => {
   if (t.id === 'dia' && t.value) { ui.dia = t.value; render(); }
   else if (t.id === 'mes' && t.value) { ui.mes = t.value; render(); }
   else if (t.id === 'lembdia' && t.value) { ui.lembDia = t.value; render(); }
+  else if (t.id === 'o-logo') {
+    const f = t.files[0], pv = $('#o-prev'); if (!pv) return;
+    if (!f) { pv.innerHTML = ''; return; }
+    prepararLogo(f).then(b => { const u = URL.createObjectURL(b); pv.innerHTML = `<img src="${u}" alt="Prévia do ícone">`; }).catch(e => { toast(e.message); t.value = ''; pv.innerHTML = ''; });
+  }
+  else if (t.id === 'b-logo' && t.files[0]) {
+    const lb = t.closest('label'); lb.classList.add('ocupado'); lb.firstChild.textContent = 'Enviando…';
+    enviarLogo(S.biz.id, t.files[0], S.biz.logo).then(u => { S.biz.logo = u; aplicarMarca(S.biz.nome, u, '#painel'); toast('Logo salva'); render(); })
+      .catch(e => { toast(erroMsg(e)); render(); });
+  }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); fillHoras(null, f.dataset.id || undefined); }
 });
