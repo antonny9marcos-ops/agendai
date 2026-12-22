@@ -385,6 +385,7 @@ function renderAuth(r) {
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
   <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
   <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="6" autocomplete="${cad ? 'new-password' : 'current-password'}">
+  ${cad ? '<p class="mut" style="font-size:13px;margin:12px 0 0">Ao criar a conta, você concorda com os <a href="termos.html" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>' : ''}
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${cad ? 'Criar conta' : 'Entrar'}</button></div></form>
   <p class="msg" id="authmsg"></p>
   <p class="msg">${cad ? 'Já tem conta? <a href="#entrar">Entrar</a>' : 'Não tem conta? <a href="#cadastro">Criar conta</a> · <a href="#" data-act="esqueci">Esqueci a senha</a>'}</p>`;
@@ -684,7 +685,7 @@ function renderPub() {
   ${s && P.data ? `<h3>${fx ? 3 : 4}. Horários livres</h3>${P.carregandoSlots ? '<p class="mut">Buscando horários…</p>' : P.slots.length ? `<div class="slots">${P.slots.map(h => `<button class="opt ${P.hora === h ? 'on' : ''}" data-act="phora" data-id="${h}">${h}</button>`).join('')}</div>` : '<p class="mut">Sem horários livres neste dia. Escolha outro.</p>'}` : ''}
   ${P.hora ? `<h3>${fx ? 4 : 5}. Seus dados</h3><form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div>
   <label class="chk" style="margin-top:14px"><input type="checkbox" name="aceite"> <span>Quero receber pelo WhatsApp avisos de retorno e promoções de ${esc(P.neg.nome)}. Posso cancelar quando quiser respondendo SAIR.</span></label>
-  <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
+  <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima. <a href="privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
 }
 
 /* ================= cartão fidelidade do cliente (sem login) ================= */
