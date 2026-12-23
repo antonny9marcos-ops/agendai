@@ -42,6 +42,7 @@ end $$;
 drop trigger if exists tg_limpa_precos on public.profissionais;
 create trigger tg_limpa_precos before insert or update on public.profissionais
   for each row execute function public.limpa_precos_profissional();
+revoke execute on function public.limpa_precos_profissional() from public, anon, authenticated;
 
 -- a profissional muda os próprios serviços, preços e tempos, só se o dono deixou
 create or replace function public.atualizar_meus_precos(p_negocio uuid, p_servicos uuid[], p_precos jsonb)
