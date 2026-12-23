@@ -71,7 +71,7 @@ let user = null;      // usuário logado
 let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
-const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar' };
+const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar', eqModo: 'mes', eqDia: today(), eqMes: today().slice(0, 7) };
 const conviteEmail = new URLSearchParams(location.search).get('convite') || '';
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -330,13 +330,16 @@ const chipLemb = a => a.conf ? '<span class="chip concluido">Confirmou</span>' :
 const proxDiaAberto = () => { let d = addD(today(), 1); for (let i = 0; i < 7 && !S.biz.dias.includes(parse(d).getDay()); i++) d = addD(d, 1); return d; };
 const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !a.lemb && !a.conf);
 const inMes = (d, m) => d.slice(0, 7) === m;
+// Ganhos de um profissional numa lista de atendimentos (só concluídos e pagos)
+const comDe = (ags, p) => { const as = ags.filter(a => a.pro === p.id && a.status === 'concluido' && a.pago); const v = as.reduce((t, a) => t + val(a), 0); return { p, n: as.length, v, c: v * (+p.com || 0) / 100 }; };
+const mesAnt = m => { const [y, mo] = m.split('-').map(Number); return ymd(new Date(y, mo - 2, 1)).slice(0, 7); };
 function fin(m) {
   const ags = S.ags.filter(a => inMes(a.data, m));
   const rec = ags.filter(a => a.status === 'concluido' && a.pago).reduce((t, a) => t + val(a), 0);
   const mul = ags.filter(a => a.status === 'falta' && a.multaPaga).reduce((t, a) => t + (+a.multa || 0), 0);
   const desp = S.despesas.filter(d => d.tipo === 'fixa' ? d.data.slice(0, 7) <= m : inMes(d.data, m));
   const dt = desp.reduce((t, d) => t + (+d.valor || 0), 0);
-  const com = S.equipe.map(p => { const as = ags.filter(a => a.pro === p.id && a.status === 'concluido' && a.pago); const v = as.reduce((t, a) => t + val(a), 0); return { p, n: as.length, v, c: v * (+p.com || 0) / 100 }; });
+  const com = S.equipe.map(p => comDe(ags, p));
   const ct = com.reduce((t, x) => t + x.c, 0);
   return { ags, rec: rec + mul, mul, desp, dt, com, ct, lucro: rec + mul - dt - ct, faltas: ags.filter(a => a.status === 'falta').length };
 }
@@ -393,7 +396,7 @@ function renderAuth(r) {
 
 /* ================= app (painel) ================= */
 const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
-  : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['perfil', 'Meu perfil'], ['ajustes', 'Minha conta']];
+  : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['ganhos', 'Meus ganhos'], ['perfil', 'Meu perfil'], ['ajustes', 'Minha conta']];
 function renderSide(r) {
   $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
 }
@@ -416,7 +419,7 @@ function vPainel() {
        <div class="kpi"><span>Seus atendimentos hoje</span><b>${hj.length}</b><small>${hj.filter(a => a.status === 'marcado').length} ainda por atender</small></div>
        <div class="kpi"><span>Atendidos em ${MES[+mm - 1]}</span><b>${eu.n}</b><small>concluídos e pagos</small></div>
        <div class="kpi"><span>Gerado no mês</span><b>${brl(eu.v)}</b><small>pelos seus atendimentos</small></div>
-       <div class="kpi"><span>Sua comissão no mês</span><b>${brl(eu.c)}</b><small>${S.equipe[0]?.com || 0}% do gerado</small></div>
+       <div class="kpi"><span>Sua comissão no mês</span><b>${brl(eu.c)}</b><small>${S.equipe[0]?.com || 0}% do gerado · <a href="#ganhos">ver detalhes</a></small></div>
       </div>
       <div class="cols"><div class="box"><h3>Seus próximos atendimentos <a class="btn s" href="#agenda">Abrir agenda</a></h3>${prox.length ? prox.map(rowAg).join('') : '<p class="mut">Nenhum horário marcado com você.</p>'}</div>
       <div><div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>
@@ -575,7 +578,29 @@ function vEquipe() {
     const txt = !c ? (pr.uid ? 'Com acesso' : 'Sem acesso') : c.aceito ? `Com acesso · ${PAPEL[c.papel]}` : 'Convite enviado';
     return `<button class="btn s" data-act="acesso" data-id="${pr.id}">${txt}</button>`;
   };
-  return head('Equipe', `<button class="btn p" data-act="pro">Novo profissional</button>`) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda no celular.' : ''}</p><div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos no mês</th><th>Gerado no mês</th><th>Comissão no mês</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${f.com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><b>${esc(x.p.nome)}</b><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c)}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  const dia = ui.eqModo === 'dia', ags = S.ags.filter(a => dia ? a.data === ui.eqDia : inMes(a.data, ui.eqMes));
+  const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c }), { n: 0, v: 0, c: 0 });
+  const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
+  const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
+  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda e os próprios ganhos no celular. Ninguém da equipe vê o financeiro do negócio.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><b>${esc(x.p.nome)}</b><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c)}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
+  <p class="mut nota">Conta só atendimentos concluídos e pagos. Abra um profissional para ver o dia a dia dele no mês.</p>`;
+}
+// Ganhos do profissional logado: só o que é dele, nada do financeiro do negócio
+function vGanhos() {
+  const eu = byId('equipe', S.meuPro), m = ui.mes, [y, mo] = m.split('-').map(Number), nd = new Date(y, mo, 0).getDate();
+  if (!eu) return head('Meus ganhos') + '<div class="box"><p style="margin:0">Seu acesso ainda não está ligado a um profissional. Fale com o responsável.</p></div>';
+  const pct = (+eu.com || 0) / 100, meus = S.ags.filter(a => a.pro === eu.id && inMes(a.data, m));
+  const g = comDe(meus, eu), ant = comDe(S.ags.filter(a => inMes(a.data, mesAnt(m))), eu);
+  const pend = meus.filter(a => a.status === 'concluido' && !a.pago), pendV = pend.reduce((t, a) => t + val(a) * pct, 0);
+  const porD = Array.from({ length: nd }, (_, i) => comDe(meus.filter(a => a.data === `${m}-${pad(i + 1)}`), eu).c);
+  const mx = Math.max(1, ...porD), best = porD.indexOf(Math.max(...porD));
+  const feitos = meus.filter(a => a.status === 'concluido').sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora));
+  const cmp = ant.c ? (() => { const d = Math.round((g.c - ant.c) / ant.c * 100); return `<small class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? ICON.up : ICON.down} ${Math.abs(d)}% vs ${MES[+mesAnt(m).slice(5) - 1]} (${brl(ant.c)})</small>`; })() : `<small>comissão de ${eu.com}%</small>`;
+  return head('Meus ganhos', `<div class="ctl"><input type="month" id="mes" value="${m}" aria-label="Mês"></div>`) +
+  `<p class="mut" style="margin-top:-8px">Só os seus atendimentos em ${esc(S.biz.nome)}. Comissão de ${eu.com}% sobre o que foi concluído e pago.</p>
+  <div class="kpis"><div class="kpi"><span>Meus ganhos em ${MES[mo - 1]}</span><b>${brl(g.c)}</b>${cmp}</div><div class="kpi"><span>Atendimentos pagos</span><b>${g.n}</b><small>${g.n ? `${brl(g.c / g.n)} por atendimento` : 'nenhum ainda'}</small></div><div class="kpi"><span>Valor dos atendimentos</span><b>${brl(g.v)}</b><small>antes da comissão</small></div><div class="kpi"><span>Aguardando pagamento</span><b>${brl(pendV)}</b><small>${pend.length ? `${pend.length} atendimento${pend.length > 1 ? 's' : ''} concluído${pend.length > 1 ? 's' : ''} sem pagamento` : 'nada pendente'}</small></div></div>
+  <div class="box"><h3>Ganhos por dia</h3><div class="colch">${porD.map((v, i) => `<i class="${i === best && v > 0 ? 'hi' : ''}" style="height:${v / mx * 100}%" title="Dia ${i + 1}: ${brl(v)}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:13px" class="mut"><span>1</span><span>${porD[best] > 0 ? `Melhor dia: ${best + 1}, ${brl(porD[best])}` : ''}</span><span>${nd}</span></div></div>
+  <div class="box" style="padding-bottom:6px"><h3>Atendimentos concluídos</h3><table class="stack"><thead><tr><th>Dia</th><th>${seg().cli}</th><th>Serviço</th><th>Valor</th><th>Sua parte</th></tr></thead><tbody>${feitos.map(a => `<tr><td>${dBR(a.data)} · ${a.hora}</td><td>${esc(byId('clientes', a.cli)?.nome || '—')}</td><td>${esc(byId('servicos', a.srv)?.nome || 'Serviço removido')}</td><td>${brl(val(a))}</td><td>${a.pago ? brl(val(a) * pct) : '<span class="chip marcado">aguardando pagamento</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum atendimento concluído neste mês.</td></tr>'}</tbody></table></div>`;
 }
 function vFin() {
   const m = ui.mes, f = fin(m), [y, mo] = m.split('-').map(Number), nd = new Date(y, mo, 0).getDate();
@@ -780,15 +805,23 @@ function mPro(id) {
   <label>Serviços que faz</label><p class="mut" style="font-size:13px;margin:0 0 6px">Nenhum marcado = faz todos.</p><div class="chks">${S.servicos.map(sv => `<label class="chk"><input type="checkbox" name="srv_${sv.id}" ${p.servs.includes(sv.id) ? 'checked' : ''}> <span>${esc(sv.nome)}</span></label>`).join('')}</div>
   <label>Dias de trabalho</label><div class="chks">${S.biz.dias.slice().sort().map(d => `<label class="chk"><input type="checkbox" name="dia${d}" ${h.dias.includes(d) ? 'checked' : ''}> <span>${DOW[d]}</span></label>`).join('')}</div>
   <div class="grid2" style="max-width:360px"><div><label for="e-abre">Começa</label><input id="e-abre" type="time" name="abre" value="${h.abre}"></div><div><label for="e-fecha">Termina</label><input id="e-fecha" type="time" name="fecha" value="${h.fecha}"></div></div>
+  ${id && dono() && byId('equipe', id).uid !== user.id ? (() => { const c = S.convites.find(x => x.pro === id), pr = byId('equipe', id), st = !c ? (pr.uid ? 'Já entra no app.' : 'Ainda não tem login no app.') : c.aceito ? `Entra com ${esc(c.email)} como ${PAPEL[c.papel].toLowerCase()}.` : `Convite enviado para ${esc(c.email)}, aguardando a pessoa criar a conta.`; return `<label>Acesso ao app</label><p class="mut" style="font-size:13px;margin:0 0 6px">${st} Com login, a pessoa vê só a agenda e os ganhos dela.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="acesso" data-id="${id}">${!c && !pr.uid ? 'Dar acesso ao app' : 'Ver acesso'}</button></div>`; })() : ''}
   ${id ? `<label>Link pessoal de agendamento</label><p class="mut" style="font-size:13px;margin:0 0 6px;overflow-wrap:anywhere">${esc(linkPro(id))}</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="copylinkpro" data-id="${id}">Copiar link</button></div>` : ''}
-  ${foot(id && S.equipe.length > 1 ? 'delpro' : '')}</form>`);
+  ${foot(id && S.equipe.length > 1 ? 'delpro' : '')}</form>${id ? diaADia(id) : ''}`);
+}
+// Dia a dia do profissional no mês escolhido em Equipe
+function diaADia(id) {
+  const p = byId('equipe', id), m = ui.eqMes, dias = {};
+  S.ags.filter(a => a.pro === id && inMes(a.data, m) && a.status === 'concluido' && a.pago).forEach(a => { const d = dias[a.data] ||= { n: 0, v: 0 }; d.n++; d.v += val(a); });
+  const ks = Object.keys(dias).sort().reverse();
+  return `<h3 style="margin-top:20px">Dia a dia em ${MES[+m.slice(5) - 1]}</h3>${ks.length ? `<table class="stack"><thead><tr><th>Dia</th><th>Atendimentos</th><th>Gerado</th><th>Comissão</th></tr></thead><tbody>${ks.map(d => `<tr><td>${DOW[parse(d).getDay()]} ${dBR(d)}</td><td>${dias[d].n}</td><td>${brl(dias[d].v)}</td><td>${brl(dias[d].v * (+p.com || 0) / 100)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhum atendimento pago neste mês.</p>'}`;
 }
 function mAcesso(id) {
   const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
   if (!pr) return;
   if (!c && !pr.uid) {
     modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p class="mut" style="margin-top:0">A pessoa cria a conta com este e-mail e passa a ver a agenda no celular ou no computador.</p><form data-form="convite" data-id="${id}"><label for="cv-email">E-mail do profissional</label><input id="cv-email" name="email" type="email" required autocomplete="off" placeholder="nome@email.com">
-    <label for="cv-papel">O que pode fazer</label><select id="cv-papel" name="papel"><option value="profissional">Profissional: vê e organiza só a própria agenda</option><option value="admin">Administrador: vê tudo, inclusive financeiro</option></select>
+    <label for="cv-papel">O que pode fazer</label><select id="cv-papel" name="papel"><option value="profissional">Profissional: vê só a própria agenda e os próprios ganhos</option><option value="admin">Administrador: vê tudo, inclusive financeiro</option></select>
     <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Criar convite</button></div></form>`);
     return;
   }
@@ -803,7 +836,7 @@ const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convida
 const confirmar = (titulo, texto, act, id, botao = 'Confirmar') => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
 
 /* ================= render / rotas ================= */
-const VIEWS = { perfil: vPerfil, painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
+const VIEWS = { perfil: vPerfil, ganhos: vGanhos, painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
 const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).hidden = x !== id; };
 function render() {
   if (K.token) { show('pub'); renderCartao(); return; }
@@ -879,6 +912,7 @@ const A = {
   async desconf(id) { const a = byId('ags', id); a.conf = null; render(); await q(db.from('agendamentos').update({ confirmado_em: null }).eq('id', id)); },
   lembdia(d) { ui.lembDia = d; render(); },
   acesso: id => mAcesso(id),
+  eqmodo(m) { ui.eqModo = m; render(); },
   async delconvite(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
   async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c.email)); } },
   remacesso(id) { confirmar('Remover acesso?', `${esc(byId('equipe', id)?.nome)} não vai mais conseguir entrar neste negócio.`, 'remacessook', id, 'Remover acesso'); },
@@ -1002,6 +1036,7 @@ const F = {
     if (v.foto?.size) { try { await enviarFoto(pid, v.foto, antiga, false); } catch (e) { toast('Perfil salvo, mas a foto não subiu: ' + erroMsg(e)); } }
     else if (v.semfoto && caminhoLogo(antiga)) db.storage.from('logos').remove([caminhoLogo(antiga)]);
     close(); toast(id ? 'Perfil salvo' : 'Profissional cadastrado'); await recarregar();
+    if (!id && dono()) modal(`<h2>Dar acesso ao app?</h2><p>Com login próprio, ${esc(d.nome.split(' ')[0])} vê a própria agenda e os próprios ganhos no celular. O financeiro do negócio continua só com você.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><button class="btn p" data-act="acesso" data-id="${pid}">Dar acesso</button></div>`);
   },
   async meuperfil(v) {
     const eu = byId('equipe', S.meuPro); if (!eu) return;
@@ -1064,6 +1099,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'dia' && t.value) { ui.dia = t.value; render(); }
   else if (t.id === 'mes' && t.value) { ui.mes = t.value; render(); }
+  else if (t.id === 'eqdia' && t.value) { ui.eqDia = t.value; render(); }
+  else if (t.id === 'eqmes' && t.value) { ui.eqMes = t.value; render(); }
   else if (t.id === 'lembdia' && t.value) { ui.lembDia = t.value; render(); }
   else if (t.id === 'o-logo') {
     const f = t.files[0], pv = $('#o-prev'); if (!pv) return;

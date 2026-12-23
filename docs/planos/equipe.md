@@ -6,11 +6,13 @@ O dono (ou dona) cria o perfil de cada funcionário. Cada funcionário tem o pr�
 ## Feito
 - 20/12/2026 — Fase 2 "Meu perfil" (ver CLAUDE.md e `migracao_perfil_equipe.sql`): foto, apresentação, WhatsApp, serviços que faz, dias de trabalho, horário próprio, link pessoal `?agendar=slug&pro=id`, tela Meu perfil do funcionário, página do cliente com fotos e filtro por serviço/folga.
 
+- 22/12/2026 — Acesso mais fácil de achar (pergunta "Dar acesso ao app?" ao cadastrar; "Acesso ao app" dentro do perfil) e primeira parte do "Meu financeiro": tela **Meus ganhos** (ganhos do mês, comparação com o mês anterior, aguardando pagamento, gráfico por dia, lista de atendimentos). Dono vê em Equipe os números de cada um por **dia** ou por **mês**, com total, e o dia a dia de cada profissional no perfil.
+
 ## Pendente (na ordem sugerida)
-1. **Acesso mais fácil de achar** (proposto, aguardando resposta do usuário): ao cadastrar um funcionário novo, perguntar "Quer dar acesso ao app?"; mostrar "Acesso ao app" também dentro do modal do perfil. Perguntado ao usuário se algo falhou ao dar acesso ou se era só visibilidade.
+1. (feito em 22/12/2026, ver acima)
 2. **Intervalo de almoço** por profissional (pedido comum em salão): bloquear na agenda interna e em `horarios_livres`.
 3. **Fase 1 "Meu financeiro"** do funcionário:
-   - ganhos do período (atendimentos concluídos, valor gerado, parte dele), gráfico e comparação com o mês anterior;
+   - ~~ganhos do período (atendimentos concluídos, valor gerado, parte dele), gráfico e comparação com o mês anterior~~ (feito em 22/12/2026: tela Meus ganhos);
    - comissão por serviço (opcional; senão vale a % única);
    - vales/adiantamentos: o usuário não respondeu quem registra (opções: só o dono, ou funcionário pede e dono aprova);
    - saldo "a receber do salão" = ganhos − vales − pagamentos;
