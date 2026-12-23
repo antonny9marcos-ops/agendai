@@ -191,6 +191,7 @@ function aplicarMarca(nome, logo, inicio) {
   let m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (!m) { m = document.createElement('meta'); m.name = 'apple-mobile-web-app-title'; document.head.append(m); } m.content = curto;
 }
 
+const SENHA_MIN = 8;   // igual ao "Minimum password length" do Supabase (Authentication > Sign In / Providers > Email)
 function erroMsg(e) {
   if (!e) return 'Algo deu errado';
   if (e.code === '23P01') return 'Esse profissional já tem um atendimento nesse horário';
@@ -201,7 +202,9 @@ function erroMsg(e) {
   if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos';
   if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada)';
   if (/User already registered/i.test(m)) return 'Este e-mail já tem conta. Use "Entrar".';
-  if (/Password should be/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres';
+  if (/Password should be|password.*(short|at least|weak)/i.test(m)) return `A senha precisa ter pelo menos ${SENHA_MIN} caracteres`;
+  if (/should be different|same.*password/i.test(m)) return 'A senha nova precisa ser diferente da antiga';
+  if (/reauthenticat/i.test(m)) return 'Por segurança, saia da conta, entre de novo e depois troque a senha';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor';
   return m;
 }
@@ -381,10 +384,15 @@ function artAuth(r) {
   const a = $('#aart'); if (!a) return;
   a.innerHTML = `<a class="logo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><div class="a-leaf"><span>${mes}</span><b>${d.getDate()}</b><i>${dia}</i></div><div class="a-txt"><h2>${t[0]}</h2><p>${t[1]}</p></div>`;
 }
+const formSenha = () => `<form data-form="novasenha"><label for="ns-1">Senha nova</label><input id="ns-1" name="s1" type="password" required minlength="${SENHA_MIN}" autocomplete="new-password"><p class="mut" style="font-size:13px;margin:4px 0 0">Pelo menos ${SENHA_MIN} caracteres. Evite datas e sequências como 12345678.</p><label for="ns-2">Repita a senha nova</label><input id="ns-2" name="s2" type="password" required minlength="${SENHA_MIN}" autocomplete="new-password"><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Salvar senha nova</button></div></form>`;
 function renderAuth(r) {
   const c = $('#authc');
   artAuth(r);
   if (!configured) { c.innerHTML = `<h2>Falta configurar</h2><p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> do Supabase em <code>SUPABASE_URL</code>.</p>`; return; }
+  if (r === 'novasenha') {
+    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Criar senha nova</h2><p class="mut a-sub">Conta ${esc(user?.email || '')}. Escolha a senha que vai usar daqui pra frente.</p>${formSenha()}`;
+    return;
+  }
   if (r === 'negocio') {
     c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você ganha 14 dias grátis do plano Profissional.</p>
     <form data-form="onb"><label for="o-nome">Nome do negócio</label><input id="o-nome" name="nome" required placeholder="Ex.: Studio Bella">
@@ -401,7 +409,7 @@ function renderAuth(r) {
   c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>${cad ? 'Criar sua conta' : 'Entrar'}</h2><p class="mut a-sub">${cad ? '14 dias grátis. Você não precisa de cartão.' : 'Use o e-mail e a senha da sua conta.'}</p>
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
   <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
-  <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="6" autocomplete="${cad ? 'new-password' : 'current-password'}">
+  <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="${cad ? SENHA_MIN : 6}" autocomplete="${cad ? 'new-password' : 'current-password'}">${cad ? `<p class="mut" style="font-size:13px;margin:4px 0 0">Pelo menos ${SENHA_MIN} caracteres.</p>` : ''}
   ${cad ? '<p class="mut" style="font-size:13px;margin:12px 0 0">Ao criar a conta, você concorda com os <a href="termos.html" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>' : ''}
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${cad ? 'Criar conta' : 'Entrar'}</button></div></form>
   <p class="msg" id="authmsg"></p>
@@ -684,7 +692,7 @@ function vPerfil() {
 }
 function vAjustes() {
   const b = S.biz;
-  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="sair">Sair</button></div></div>`;
+  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
   return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
   <form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
@@ -693,7 +701,7 @@ function vAjustes() {
   ${boxFid()}${boxModelos()}
   <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
   ${dono() ? `<h2 style="margin-top:10px">Plano de assinatura</h2><p class="mut">O pagamento recorrente ainda vai ser integrado (Stripe, Mercado Pago ou Asaas). Por segurança, o plano só muda quando o pagamento for confirmado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
-  <div class="box" style="margin-top:24px"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><button class="btn" data-act="sair">Sair</button></div>`;
+  <div class="box" style="margin-top:24px"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
 }
 
 /* ================= página pública (cliente sem login) ================= */
@@ -954,6 +962,7 @@ function render() {
   if (!configured) { show('auth'); renderAuth(); return; }
   if (carregando) { show('auth'); $('#authc').innerHTML = '<div class="loading">Carregando…</div>'; return; }
   if (!user) { show('auth'); renderAuth(r === 'cadastro' ? 'cadastro' : 'entrar'); return; }
+  if (ui.recuperar) { show('auth'); renderAuth('novasenha'); return; }
   if (semNegocio || !S) { show('auth'); renderAuth('negocio'); return; }
   if (!VIEWS[r] || !NAV().some(([k]) => k === r)) { history.replaceState(null, '', '#painel'); r = 'painel'; }
   show('app'); renderSide(r); $('#view').innerHTML = `<div class="mtop">${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}</div>` + VIEWS[r]();
@@ -1054,6 +1063,7 @@ const A = {
   async copylinkpro(id) { const l = linkPro(id); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
   async copylink() { const l = linkPublico(); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
   async sair() { await db.auth.signOut(); },
+  trocasenha() { modal(`<h2>Trocar senha</h2>${formSenha()}<div class="acts" style="margin-top:8px"><button class="btn" data-act="close">Cancelar</button></div>`); },
   async esqueci() {
     const email = $('#u-email')?.value; const msg = $('#authmsg');
     if (!email) { msg.textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci a senha".'; return; }
@@ -1104,6 +1114,15 @@ const F = {
     lsSet(LS_NEG, id);
     if (v.logo?.size) { try { await enviarLogo(id, v.logo); } catch (e) { toast('Negócio criado, mas a logo não subiu: ' + erroMsg(e) + '. Tente de novo em Ajustes.'); } }
     await carregarNegocio(); go('painel'); toast('Negócio criado. Bem-vindo!');
+  },
+  async novasenha(v) {
+    if ((v.s1 || '').length < SENHA_MIN) { toast(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres`); return; }
+    if (v.s1 !== v.s2) { toast('As duas senhas não são iguais'); return; }
+    const { error } = await db.auth.updateUser({ password: v.s1 });
+    if (error) { toast(erroMsg(error)); return; }
+    const recuperando = ui.recuperar; ui.recuperar = false; close();
+    toast('Senha nova salva');
+    if (recuperando) { history.replaceState(null, '', location.pathname + '#painel'); render(); }
   },
   async comanda(v, id) {
     cmdLer(); const c = ui.cmd, a = byId('ags', id); if (!c || !a) return;
@@ -1316,6 +1335,8 @@ async function iniciar() {
   let ultimo = null;
   db.auth.onAuthStateChange((ev, session) => {
     const uid = session?.user?.id || null;
+    // link de "Esqueci a senha": a pessoa entra e precisa criar a senha nova antes de usar o app
+    if (ev === 'PASSWORD_RECOVERY') { ui.recuperar = true; if (uid === ultimo) { render(); return; } }
     if (ev === 'TOKEN_REFRESHED' || (ev !== 'SIGNED_OUT' && uid === ultimo && ev !== 'INITIAL_SESSION')) return;
     ultimo = uid;
     setTimeout(() => aoMudarSessao(session), 0);   // evita travar o cliente do Supabase
