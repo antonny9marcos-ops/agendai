@@ -84,7 +84,18 @@ const PAPEL = { dono: 'Dono', admin: 'Administrador', profissional: 'Profissiona
 const linkConvite = email => `${location.origin}${location.pathname}?convite=${encodeURIComponent(email)}#cadastro`;
 const plano = () => PLANOS.find(p => p.id === S.biz.plano) || PLANOS[0];
 const byId = (arr, id) => S[arr].find(x => x.id === id);
-const val = a => +(a.valor ?? byId('servicos', a.srv)?.preco ?? 0);
+// Comanda: o atendimento guarda extras (itens), desconto, gorjeta e os pagamentos feitos.
+// Comanda aberta = concluído e ainda não pago. Fecha quando os pagamentos cobrem o total.
+const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Cartão de débito', credito: 'Cartão de crédito', outro: 'Outro' };
+const r2 = v => Math.round((+v || 0) * 100) / 100;
+const base = a => +(a.valor ?? byId('servicos', a.srv)?.preco ?? 0);
+const somaIt = (a, f = () => true) => (a.itens || []).filter(f).reduce((t, i) => t + (+i.valor || 0) * (+i.qtd || 1), 0);
+const bruto = a => base(a) + somaIt(a);
+const val = a => Math.max(0, r2(bruto(a) - (+a.desc || 0)));            // total da comanda, sem gorjeta
+const valCom = a => { const b = bruto(a); return b ? (base(a) + somaIt(a, i => i.tipo === 'servico')) * val(a) / b : 0; }; // comissão só sobre serviços, desconto proporcional
+const pagoV = a => (a.pags || []).reduce((t, x) => t + (+x.valor || 0), 0);
+const saldo = a => Math.max(0, r2(val(a) + (+a.gorj || 0) - pagoV(a)));
+const aberta = a => a.status === 'concluido' && !a.pago;
 const wa = (tel, msg) => { let d = digits(tel); if (d.length <= 11) d = '55' + d; return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`; };
 const linkPublico = () => `${location.origin}${location.pathname}?agendar=${encodeURIComponent(S.biz.slug)}`;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 3000); }
@@ -237,20 +248,22 @@ async function carregarNegocio() {
 async function carregarTudo() {
   const n = S.biz.id, de = toISO(addD(today(), -200), '00:00'), ate = toISO(addD(today(), 180), '00:00');
   const vazio = Promise.resolve([]);
-  const [sv, pr, cl, ag, dp, cv] = await Promise.all([
+  const [sv, pr, cl, ag, dp, cv, pd] = await Promise.all([
     todas(() => db.from('servicos').select('*').eq('negocio_id', n).eq('ativo', true).order('nome')),
     todas(() => db.from('profissionais').select('*').eq('negocio_id', n).eq('ativo', true).order('criado_em')),
     todas(() => db.from('clientes').select('*').eq('negocio_id', n).order('nome')),
     todas(() => db.from('agendamentos').select('*').eq('negocio_id', n).gte('inicio', de).lt('inicio', ate).order('inicio')),
     gestor() ? todas(() => db.from('despesas').select('*').eq('negocio_id', n).order('data')) : vazio,
-    dono() ? todas(() => db.from('convites').select('*').eq('negocio_id', n)) : vazio
+    dono() ? todas(() => db.from('convites').select('*').eq('negocio_id', n)) : vazio,
+    todas(() => db.from('produtos').select('*').eq('negocio_id', n).eq('ativo', true).order('nome')).catch(() => [])
   ]);
+  S.produtos = pd.map(x => ({ id: x.id, nome: x.nome, preco: +x.preco }));
   S.servicos = sv.map(s => ({ id: s.id, nome: s.nome, dur: s.duracao_min, preco: +s.preco, ret: s.retorno_dias || null }));
   S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id, foto: p.foto_url || '', apres: p.apresentacao || '', whats: p.whatsapp || '', dias: p.dias?.length ? p.dias : null, abre: p.abre?.slice(0, 5) || '', fecha: p.fecha?.slice(0, 5) || '', servs: p.servicos || [] }));
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '', resg: c.fidelidade_resgates || 0, token: c.cartao_token, retAv: c.retorno_avisado_em || '' }));
-  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, lemb: a.lembrete_em, conf: a.confirmado_em }));
+  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, lemb: a.lembrete_em, conf: a.confirmado_em }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
 async function recarregar() { try { await carregarTudo(); } catch (e) { toast(erroMsg(e)); } render(); }
@@ -331,7 +344,8 @@ const proxDiaAberto = () => { let d = addD(today(), 1); for (let i = 0; i < 7 &&
 const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !a.lemb && !a.conf);
 const inMes = (d, m) => d.slice(0, 7) === m;
 // Ganhos de um profissional numa lista de atendimentos (só concluídos e pagos)
-const comDe = (ags, p) => { const as = ags.filter(a => a.pro === p.id && a.status === 'concluido' && a.pago); const v = as.reduce((t, a) => t + val(a), 0); return { p, n: as.length, v, c: v * (+p.com || 0) / 100 }; };
+// c = comissão (só serviços), g = gorjetas (100% do profissional, fora do faturamento)
+const comDe = (ags, p) => { const as = ags.filter(a => a.pro === p.id && a.status === 'concluido' && a.pago); const v = as.reduce((t, a) => t + val(a), 0), b = as.reduce((t, a) => t + valCom(a), 0), g = as.reduce((t, a) => t + (+a.gorj || 0), 0); return { p, n: as.length, v, c: b * (+p.com || 0) / 100, g }; };
 const mesAnt = m => { const [y, mo] = m.split('-').map(Number); return ymd(new Date(y, mo - 2, 1)).slice(0, 7); };
 function fin(m) {
   const ags = S.ags.filter(a => inMes(a.data, m));
@@ -413,13 +427,13 @@ function vPainel() {
   const caixaLemb = (pl.length || plHoje.length) ? `<div class="banner lemb"><span><b>Lembretes:</b> ${pl.length ? `${pl.length} ${pl.length > 1 ? 'clientes' : 'cliente'} de ${quando(ld)} ainda sem lembrete` : ''}${pl.length && plHoje.length ? ' e ' : ''}${plHoje.length ? `${plHoje.length} de hoje` : ''}. Leva um toque cada.</span><a class="btn s" href="#lembretes">Enviar agora</a></div>` : '';
   if (!gestor()) {
     const eu = f.com.find(x => x.p.id === S.meuPro) || { n: 0, v: 0, c: 0 };
-    return head(`Olá, ${esc((S.equipe[0]?.nome || '').split(' ')[0] || 'tudo bem')}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
-      `<p class="mut" style="margin-top:-8px">${esc(S.biz.nome)} · ${PAPEL[S.papel]}</p>${caixaLemb}
+    return head(`Olá, ${esc((S.equipe[0]?.nome || '').split(' ')[0] || 'tudo bem')}`, `<div class="ctl"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`) +
+      `<p class="mut" style="margin-top:-8px">${esc(S.biz.nome)} · ${PAPEL[S.papel]}</p>${caixaLemb}${boxAbertas()}
       <div class="kpis">
        <div class="kpi"><span>Seus atendimentos hoje</span><b>${hj.length}</b><small>${hj.filter(a => a.status === 'marcado').length} ainda por atender</small></div>
        <div class="kpi"><span>Atendidos em ${MES[+mm - 1]}</span><b>${eu.n}</b><small>concluídos e pagos</small></div>
        <div class="kpi"><span>Gerado no mês</span><b>${brl(eu.v)}</b><small>pelos seus atendimentos</small></div>
-       <div class="kpi"><span>Sua comissão no mês</span><b>${brl(eu.c)}</b><small>${S.equipe[0]?.com || 0}% do gerado · <a href="#ganhos">ver detalhes</a></small></div>
+       <div class="kpi"><span>Seus ganhos no mês</span><b>${brl(eu.c + (eu.g || 0))}</b><small>${S.equipe[0]?.com || 0}% do gerado · <a href="#ganhos">ver detalhes</a></small></div>
       </div>
       <div class="cols"><div class="box"><h3>Seus próximos atendimentos <a class="btn s" href="#agenda">Abrir agenda</a></h3>${prox.length ? prox.map(rowAg).join('') : '<p class="mut">Nenhum horário marcado com você.</p>'}</div>
       <div><div class="box"><h3>Aniversariantes de ${MES[+mm - 1]}</h3>${aniv.length ? aniv.map(c => `<div class="row"><div class="g"><b>${esc(c.nome)}</b><small>dia ${c.nasc.slice(8)}</small></div></div>`).join('') : '<p class="mut">Ninguém faz aniversário este mês.</p>'}</div>
@@ -430,9 +444,9 @@ function vPainel() {
   const curto = v => v >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : brl(v);
   const colunas = (vals, labels, hi, fmtv, parcial = -1) => { const mx = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals)); return `<div class="vb">${vals.map((v, i) => `<div class="c"><i class="${i === hi ? 'hi' : ''} ${i === parcial ? 'parcial' : ''}" style="height:${Math.max(v ? 3 : 0, v / mx * 100)}%" tabindex="0" data-tip="${labels[i]}: ${fmtv(v)}" aria-label="${labels[i]}: ${fmtv(v)}">${(i === top || i === hi) && v ? `<em>${curto(v)}</em>` : ''}</i><span>${labels[i]}</span></div>`).join('')}</div>`; };
   const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
-  return head(`Olá, ${esc(S.biz.nome)}`, `<button class="btn p" data-act="novo">Novo agendamento</button>`) +
+  return head(`Olá, ${esc(S.biz.nome)}`, `<div class="ctl"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`) +
     (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
-    caixaLemb + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
+    caixaLemb + boxAbertas() + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
     `<h2 class="sec">Seu ${MES[+mm - 1]} até hoje</h2>
   <div class="kpis">
    <div class="kpi"><span>Faturamento</span><b>${brl(D.rec)}</b>${delta(D.rec, D.recAnt)}<div class="meter" title="Meta ${brl(S.meta)}"><i style="width:${pct}%"></i></div><small>${S.meta ? `${pct}% da meta de ${brl(S.meta)}` : '<a href="#financeiro">Definir meta do mês</a>'}</small></div>
@@ -475,7 +489,7 @@ function dash() {
   const previsto = soma(futuros);
   // a receber
   const devendo = S.ags.filter(a => (a.status === 'concluido' && !a.pago) || (a.status === 'falta' && a.multa > 0 && !a.multaPaga));
-  const aReceber = devendo.reduce((s, a) => s + (a.status === 'falta' ? +a.multa : val(a)), 0);
+  const aReceber = devendo.reduce((s, a) => s + (a.status === 'falta' ? +a.multa : saldo(a)), 0);
   // ocupação: minutos ocupados / minutos abertos (dias de atendimento até hoje)
   let aberto = 0; const porDia = tm(S.biz.fecha) - tm(S.biz.abre);
   for (let d = 1; d <= dia; d++) if (S.biz.dias.includes(new Date(y, mo - 1, d).getDay())) aberto += porDia;
@@ -520,12 +534,35 @@ function rowAg(a) {
 function agCard(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv);
   const act = a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>${btnLemb(a)}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
-    : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : a.status === 'concluido' && !a.pago ? `<button class="btn s" data-act="pago" data-id="${a.id}">Marcar como pago</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
-  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} <span class="chip ${a.status}">${ST[a.status]}</span></span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')} · ${s?.dur || 0} min · ${brl(val(a))}${a.origem === 'link' ? ' · pelo link' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
+    : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : aberta(a) ? `<button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : a.status === 'concluido' ? `<button class="btn s" data-act="comanda" data-id="${a.id}">Ver comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
+  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} ${aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')}${a.itens?.length ? ` + ${a.itens.length} ite${a.itens.length > 1 ? 'ns' : 'm'}` : ''} · ${s?.dur || 0} min · ${brl(val(a))}${aberta(a) && pagoV(a) ? ` · falta ${brl(saldo(a))}` : ''}${a.origem === 'link' ? ' · pelo link' : a.origem === 'balcao' ? ' · sem horário marcado' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
+}
+function boxAbertas() {
+  const l = S.ags.filter(aberta).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+  if (!l.length) return '';
+  const tot = l.reduce((t, a) => t + saldo(a), 0);
+  return `<div class="box"><h3>Comandas em aberto <span class="mut" style="font-weight:400;font-size:14px">${l.length} · ${brl(tot)} a receber</span></h3>${l.slice(0, 8).map(a => `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data)}</span><div class="g"><b>${esc(byId('clientes', a.cli)?.nome)}</b><small>${esc(byId('servicos', a.srv)?.nome || '')}${gestor() ? ' · ' + esc(byId('equipe', a.pro)?.nome || '') : ''}${pagoV(a) ? ` · já pagou ${brl(pagoV(a))}` : ''}</small></div><b style="white-space:nowrap">${brl(saldo(a))}</b><button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar</button></div>`).join('')}${l.length > 8 ? `<p class="mut nota">E mais ${l.length - 8}. Aparecem todas na agenda de cada dia.</p>` : ''}</div>`;
+}
+function caixaDo(d) {
+  const formas = {}, conta = a => (a.pags || []).forEach(x => { if (x.em && local(x.em).data === d) formas[x.forma] = (formas[x.forma] || 0) + (+x.valor || 0); });
+  S.ags.forEach(conta);
+  const fechadas = S.ags.filter(a => a.pago && a.pagoEm && local(a.pagoEm).data === d);
+  const semForma = S.ags.filter(a => a.pago && !a.pags?.length && a.data === d).reduce((t, a) => t + val(a), 0);
+  const gorj = fechadas.reduce((t, a) => t + (+a.gorj || 0), 0), total = Object.values(formas).reduce((t, v) => t + v, 0) + semForma;
+  const abertas = S.ags.filter(a => aberta(a) && a.data === d);
+  return { formas, semForma, gorj, total, fechadas: fechadas.length, abertas };
+}
+function boxCaixa() {
+  const d = ui.caixa || today(), c = caixaDo(d), ks = Object.keys(FORMAS).filter(k => c.formas[k]);
+  return `<div class="box"><h3>Caixa do dia <input type="date" id="caixadia" value="${d}" aria-label="Dia do caixa" style="max-width:180px"></h3>
+  ${c.total ? `<div class="bars">${ks.map(k => `<div class="br"><span>${FORMAS[k]}</span><div><i style="width:${c.formas[k] / c.total * 100}%"></i></div><b>${brl(c.formas[k])}</b></div>`).join('')}${c.semForma ? `<div class="br"><span>Sem forma registrada</span><div><i style="width:${c.semForma / c.total * 100}%"></i></div><b>${brl(c.semForma)}</b></div>` : ''}</div>
+  <dl class="dl" style="margin-top:12px"><dt>Total recebido</dt><dd><b>${brl(c.total)}</b></dd>${c.gorj ? `<dt>Gorjetas (repassar à equipe)</dt><dd>${brl(c.gorj)}</dd>` : ''}<dt>Comandas fechadas</dt><dd>${c.fechadas}</dd></dl>` : '<p class="mut" style="margin:0">Nenhum pagamento recebido neste dia.</p>'}
+  ${c.abertas.length ? `<p class="mut nota">${c.abertas.length} comanda${c.abertas.length > 1 ? 's' : ''} deste dia ainda em aberto: ${brl(c.abertas.reduce((t, a) => t + saldo(a), 0))}.</p>` : ''}
+  <p class="mut nota">Confira com a gaveta e a maquininha no fim do dia. Pagamentos em partes entram no dia em que foram recebidos.</p></div>`;
 }
 function vAgenda() {
   const d = ui.dia, dt = parse(d);
-  const ctl = `<div class="ctl"><button class="btn s" data-act="dia" data-id="-1" aria-label="Anterior">‹</button><input type="date" id="dia" value="${d}"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo">›</button><button class="btn s" data-act="hoje">Hoje</button><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s" data-act="atualizar">Atualizar</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`;
+  const ctl = `<div class="ctl"><button class="btn s" data-act="dia" data-id="-1" aria-label="Anterior">‹</button><input type="date" id="dia" value="${d}"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo">›</button><button class="btn s" data-act="hoje">Hoje</button><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s" data-act="atualizar">Atualizar</button><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`;
   let body;
   if (ui.modo === 'dia') {
     body = `<p class="mut" style="margin-top:-8px">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]}</p><div class="agc">${S.equipe.map(p => { const as = S.ags.filter(a => a.data === d && a.pro === p.id).sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)} <span class="mut" style="font-weight:400">· ${as.filter(a => a.status !== 'cancelado').length}</span></b>${as.length ? as.map(agCard).join('') : `<p class="mut" style="font-size:14px">${trabalha(p.id, d) ? 'Agenda livre' : 'Folga neste dia'}</p>`}</div>`; }).join('')}</div>`;
@@ -533,7 +570,7 @@ function vAgenda() {
     const ini = addD(d, -dt.getDay());
     body = `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addD(ini, i), as = S.ags.filter(a => a.data === x && a.status !== 'cancelado').sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="d ${x === today() ? 'hoje' : ''}" data-act="verdia" data-id="${x}"><b>${DOW[i]} ${dBR(x)}</b>${as.map(a => `<div class="e" style="${a.status === 'falta' ? 'border-left-color:var(--red)' : ''}">${a.hora} ${esc(byId('clientes', a.cli)?.nome.split(' ')[0])}</div>`).join('') || '<span class="mut" style="font-size:12px">Livre</span>'}</div>`; }).join('')}</div>`;
   }
-  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body;
+  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + boxAbertas() + body;
 }
 const abasLemb = () => { const n = horaDeVoltar().filter(x => !x.avisado).length; return `<div class="seg2 abas" role="tablist"><button role="tab" aria-selected="${ui.lembAba !== 'voltar'}" class="${ui.lembAba !== 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="horarios">Horários marcados</button><button role="tab" aria-selected="${ui.lembAba === 'voltar'}" class="${ui.lembAba === 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="voltar">Hora de voltar${n ? ` <span class="n">${n}</span>` : ''}</button></div>`; };
 function vLembretes() {
@@ -568,7 +605,9 @@ function vClientes() {
     `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Nome</th><th>WhatsApp</th><th>Visitas</th><th>Total gasto</th><th>Faltas</th><th>Última visita</th></tr></thead><tbody>${list.map(c => { const s = cliStats(c); return `<tr class="click" data-act="cli" data-id="${c.id}"><td><b>${esc(c.nome)}</b> ${vip.includes(c.id) ? '<span class="chip vip">Top cliente</span>' : ''}</td><td>${esc(c.tel)}</td><td>${s.vis}</td><td>${brl(s.tot)}</td><td>${s.falt}${s.pend ? ` <span class="chip falta">${brl(s.pend)} pendente</span>` : ''}</td><td>${s.ult ? dBR(s.ult) + '/' + s.ult.slice(2, 4) : '—'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">Nenhum ${seg().cli.toLowerCase()} encontrado.</td></tr>`}</tbody></table></div>`;
 }
 function vServicos() {
-  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${s.dur} min</td><td>${brl(s.preco)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento.</p>`;
+  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${s.dur} min</td><td>${brl(s.preco)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento.</p>
+  <h2 class="sec" style="display:flex;justify-content:space-between;align-items:center;gap:12px">Produtos <button class="btn s" data-act="prod">Novo produto</button></h2>
+  <div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Produto</th><th>Preço</th><th>Vendidos no mês</th></tr></thead><tbody>${S.produtos.map(x => `<tr class="click" data-act="prod" data-id="${x.id}"><td><b>${esc(x.nome)}</b></td><td>${brl(x.preco)}</td><td>${S.ags.filter(a => a.pago && inMes(a.data, today().slice(0, 7))).reduce((t, a) => t + (a.itens || []).filter(i => i.ref === x.id).reduce((u, i) => u + (+i.qtd || 1), 0), 0)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhum produto. Cadastre o que você vende no balcão (shampoo, esmalte, ração...) para lançar na comanda com um toque.</td></tr>'}</tbody></table></div><p class="mut">Produtos não aparecem no link de agendamento e não entram na comissão da equipe.</p>`;
 }
 function vEquipe() {
   const f = fin(today().slice(0, 7)), p = plano();
@@ -579,11 +618,11 @@ function vEquipe() {
     return `<button class="btn s" data-act="acesso" data-id="${pr.id}">${txt}</button>`;
   };
   const dia = ui.eqModo === 'dia', ags = S.ags.filter(a => dia ? a.data === ui.eqDia : inMes(a.data, ui.eqMes));
-  const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c }), { n: 0, v: 0, c: 0 });
+  const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c + x.g }), { n: 0, v: 0, c: 0 });
   const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
   const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
-  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda e os próprios ganhos no celular. Ninguém da equipe vê o financeiro do negócio.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><b>${esc(x.p.nome)}</b><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c)}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
-  <p class="mut nota">Conta só atendimentos concluídos e pagos. Abra um profissional para ver o dia a dia dele no mês.</p>`;
+  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda e os próprios ganhos no celular. Ninguém da equipe vê o financeiro do negócio.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><b>${esc(x.p.nome)}</b><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
+  <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços mais as gorjetas. Abra um profissional para ver o dia a dia dele no mês.</p>`;
 }
 // Ganhos do profissional logado: só o que é dele, nada do financeiro do negócio
 function vGanhos() {
@@ -591,16 +630,16 @@ function vGanhos() {
   if (!eu) return head('Meus ganhos') + '<div class="box"><p style="margin:0">Seu acesso ainda não está ligado a um profissional. Fale com o responsável.</p></div>';
   const pct = (+eu.com || 0) / 100, meus = S.ags.filter(a => a.pro === eu.id && inMes(a.data, m));
   const g = comDe(meus, eu), ant = comDe(S.ags.filter(a => inMes(a.data, mesAnt(m))), eu);
-  const pend = meus.filter(a => a.status === 'concluido' && !a.pago), pendV = pend.reduce((t, a) => t + val(a) * pct, 0);
-  const porD = Array.from({ length: nd }, (_, i) => comDe(meus.filter(a => a.data === `${m}-${pad(i + 1)}`), eu).c);
+  const pend = meus.filter(aberta), pendV = pend.reduce((t, a) => t + valCom(a) * pct + (+a.gorj || 0), 0), ganho = x => x.c + x.g;
+  const porD = Array.from({ length: nd }, (_, i) => ganho(comDe(meus.filter(a => a.data === `${m}-${pad(i + 1)}`), eu)));
   const mx = Math.max(1, ...porD), best = porD.indexOf(Math.max(...porD));
   const feitos = meus.filter(a => a.status === 'concluido').sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora));
-  const cmp = ant.c ? (() => { const d = Math.round((g.c - ant.c) / ant.c * 100); return `<small class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? ICON.up : ICON.down} ${Math.abs(d)}% vs ${MES[+mesAnt(m).slice(5) - 1]} (${brl(ant.c)})</small>`; })() : `<small>comissão de ${eu.com}%</small>`;
+  const cmp = ganho(ant) ? (() => { const d = Math.round((ganho(g) - ganho(ant)) / ganho(ant) * 100); return `<small class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? ICON.up : ICON.down} ${Math.abs(d)}% vs ${MES[+mesAnt(m).slice(5) - 1]} (${brl(ganho(ant))})</small>`; })() : `<small>comissão de ${eu.com}%</small>`;
   return head('Meus ganhos', `<div class="ctl"><input type="month" id="mes" value="${m}" aria-label="Mês"></div>`) +
-  `<p class="mut" style="margin-top:-8px">Só os seus atendimentos em ${esc(S.biz.nome)}. Comissão de ${eu.com}% sobre o que foi concluído e pago.</p>
-  <div class="kpis"><div class="kpi"><span>Meus ganhos em ${MES[mo - 1]}</span><b>${brl(g.c)}</b>${cmp}</div><div class="kpi"><span>Atendimentos pagos</span><b>${g.n}</b><small>${g.n ? `${brl(g.c / g.n)} por atendimento` : 'nenhum ainda'}</small></div><div class="kpi"><span>Valor dos atendimentos</span><b>${brl(g.v)}</b><small>antes da comissão</small></div><div class="kpi"><span>Aguardando pagamento</span><b>${brl(pendV)}</b><small>${pend.length ? `${pend.length} atendimento${pend.length > 1 ? 's' : ''} concluído${pend.length > 1 ? 's' : ''} sem pagamento` : 'nada pendente'}</small></div></div>
+  `<p class="mut" style="margin-top:-8px">Só os seus atendimentos em ${esc(S.biz.nome)}. Comissão de ${eu.com}% sobre os serviços das comandas fechadas, mais as gorjetas, que são só suas.</p>
+  <div class="kpis"><div class="kpi"><span>Meus ganhos em ${MES[mo - 1]}</span><b>${brl(ganho(g))}</b>${cmp}${g.g ? `<small>inclui ${brl(g.g)} de gorjetas</small>` : ''}</div><div class="kpi"><span>Atendimentos pagos</span><b>${g.n}</b><small>${g.n ? `${brl(ganho(g) / g.n)} por atendimento` : 'nenhum ainda'}</small></div><div class="kpi"><span>Valor dos atendimentos</span><b>${brl(g.v)}</b><small>antes da comissão</small></div><div class="kpi"><span>Aguardando pagamento</span><b>${brl(pendV)}</b><small>${pend.length ? `${pend.length} comanda${pend.length > 1 ? 's' : ''} em aberto` : 'nenhuma comanda em aberto'}</small></div></div>
   <div class="box"><h3>Ganhos por dia</h3><div class="colch">${porD.map((v, i) => `<i class="${i === best && v > 0 ? 'hi' : ''}" style="height:${v / mx * 100}%" title="Dia ${i + 1}: ${brl(v)}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:13px" class="mut"><span>1</span><span>${porD[best] > 0 ? `Melhor dia: ${best + 1}, ${brl(porD[best])}` : ''}</span><span>${nd}</span></div></div>
-  <div class="box" style="padding-bottom:6px"><h3>Atendimentos concluídos</h3><table class="stack"><thead><tr><th>Dia</th><th>${seg().cli}</th><th>Serviço</th><th>Valor</th><th>Sua parte</th></tr></thead><tbody>${feitos.map(a => `<tr><td>${dBR(a.data)} · ${a.hora}</td><td>${esc(byId('clientes', a.cli)?.nome || '—')}</td><td>${esc(byId('servicos', a.srv)?.nome || 'Serviço removido')}</td><td>${brl(val(a))}</td><td>${a.pago ? brl(val(a) * pct) : '<span class="chip marcado">aguardando pagamento</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum atendimento concluído neste mês.</td></tr>'}</tbody></table></div>`;
+  <div class="box" style="padding-bottom:6px"><h3>Atendimentos concluídos</h3><table class="stack"><thead><tr><th>Dia</th><th>${seg().cli}</th><th>Serviço</th><th>Valor</th><th>Sua parte</th></tr></thead><tbody>${feitos.map(a => `<tr><td>${dBR(a.data)} · ${a.hora}</td><td>${esc(byId('clientes', a.cli)?.nome || '—')}</td><td>${esc(byId('servicos', a.srv)?.nome || 'Serviço removido')}</td><td>${brl(val(a))}</td><td>${a.pago ? brl(valCom(a) * pct + (+a.gorj || 0)) + (a.gorj ? ` <small class="mut">com ${brl(a.gorj)} de gorjeta</small>` : '') : '<span class="chip marcado">comanda aberta</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum atendimento concluído neste mês.</td></tr>'}</tbody></table></div>`;
 }
 function vFin() {
   const m = ui.mes, f = fin(m), [y, mo] = m.split('-').map(Number), nd = new Date(y, mo, 0).getDate();
@@ -610,6 +649,7 @@ function vFin() {
   const pct = Math.min(100, Math.round(f.rec / (S.meta || 1) * 100));
   return head('Financeiro', `<div class="ctl"><input type="month" id="mes" value="${m}"><button class="btn p" data-act="desp">Nova despesa</button></div>`) +
     `<div class="kpis"><div class="kpi"><span>Receitas</span><b>${brl(f.rec)}</b><small>${f.mul ? `inclui ${brl(f.mul)} de multas` : 'atendimentos pagos'}</small></div><div class="kpi"><span>Despesas</span><b>${brl(f.dt)}</b><small>fixas e variáveis</small></div><div class="kpi"><span>Comissões</span><b>${brl(f.ct)}</b><small>da equipe</small></div><div class="kpi"><span>Lucro</span><b style="color:${f.lucro < 0 ? 'var(--red)' : 'inherit'}">${brl(f.lucro)}</b><small>${f.rec ? Math.round(f.lucro / f.rec * 100) : 0}% de margem</small></div></div>
+  ${boxCaixa()}
   <div class="box"><h3>Meta do mês <button class="btn s" data-act="meta">Alterar meta</button></h3><div style="display:flex;justify-content:space-between;font-size:14px"><span>${brl(f.rec)} de ${brl(S.meta)}</span><b>${pct}%</b></div><div class="meter" style="height:12px"><i style="width:${pct}%"></i></div></div>
   <div class="cols"><div class="box"><h3>Faturamento por dia</h3><div class="colch">${porD.map((v, i) => `<i class="${i === best && v > 0 ? 'hi' : ''}" style="height:${v / mx * 100}%" title="Dia ${i + 1}: ${brl(v)}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:13px" class="mut"><span>1</span><span>${porD[best] > 0 ? `Melhor dia: ${best + 1}, ${brl(porD[best])}` : ''}</span><span>${nd}</span></div></div>
   <div class="box"><h3>Por serviço</h3><div class="bars">${porS.map(x => `<div class="br"><span>${esc(x.s.nome)}</span><div><i style="width:${x.v / ms * 100}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div></div></div>
@@ -812,10 +852,73 @@ function mPro(id) {
 // Dia a dia do profissional no mês escolhido em Equipe
 function diaADia(id) {
   const p = byId('equipe', id), m = ui.eqMes, dias = {};
-  S.ags.filter(a => a.pro === id && inMes(a.data, m) && a.status === 'concluido' && a.pago).forEach(a => { const d = dias[a.data] ||= { n: 0, v: 0 }; d.n++; d.v += val(a); });
+  S.ags.filter(a => a.pro === id && inMes(a.data, m) && a.status === 'concluido' && a.pago).forEach(a => { const d = dias[a.data] ||= { n: 0, v: 0, c: 0 }; d.n++; d.v += val(a); d.c += valCom(a) * (+p.com || 0) / 100 + (+a.gorj || 0); });
   const ks = Object.keys(dias).sort().reverse();
-  return `<h3 style="margin-top:20px">Dia a dia em ${MES[+m.slice(5) - 1]}</h3>${ks.length ? `<table class="stack"><thead><tr><th>Dia</th><th>Atendimentos</th><th>Gerado</th><th>Comissão</th></tr></thead><tbody>${ks.map(d => `<tr><td>${DOW[parse(d).getDay()]} ${dBR(d)}</td><td>${dias[d].n}</td><td>${brl(dias[d].v)}</td><td>${brl(dias[d].v * (+p.com || 0) / 100)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhum atendimento pago neste mês.</p>'}`;
+  return `<h3 style="margin-top:20px">Dia a dia em ${MES[+m.slice(5) - 1]}</h3>${ks.length ? `<table class="stack"><thead><tr><th>Dia</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th></tr></thead><tbody>${ks.map(d => `<tr><td>${DOW[parse(d).getDay()]} ${dBR(d)}</td><td>${dias[d].n}</td><td>${brl(dias[d].v)}</td><td>${brl(dias[d].c)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhum atendimento pago neste mês.</p>'}`;
 }
+/* ---------- comanda ---------- */
+// ui.cmd guarda a comanda enquanto ela é editada; só vai para o banco ao salvar ou receber
+function cmdIniciar(id) {
+  const a = byId('ags', id); if (!a) return null;
+  ui.cmd = { id, valor: base(a), itens: (a.itens || []).map(i => ({ ...i })), desc: +a.desc || 0, gorj: +a.gorj || 0, pags: [{ forma: 'pix', valor: '' }], editouPag: false };
+  return ui.cmd;
+}
+const cmdTmp = () => { const c = ui.cmd, a = byId('ags', c.id); return { ...a, valor: c.valor, itens: c.itens, desc: c.desc, gorj: c.gorj }; };
+function cmdLer() {
+  const f = $('#mbox form[data-form=comanda]'), c = ui.cmd; if (!f || !c) return;
+  const n = k => f.elements[k] ? Math.max(0, r2(String(f.elements[k].value).replace(',', '.'))) : null;
+  if (f.elements.cvalor) c.valor = n('cvalor');
+  if (f.elements.cdesc) c.desc = n('cdesc');
+  if (f.elements.cgorj) c.gorj = n('cgorj');
+  c.itens.forEach((it, i) => { if (f.elements['q' + i]) it.qtd = Math.max(1, Math.round(+f.elements['q' + i].value || 1)); });
+  c.pags = c.pags.map((x, i) => ({ forma: f.elements['pf' + i]?.value || x.forma, valor: f.elements['pv' + i] ? f.elements['pv' + i].value : x.valor }));
+}
+function cmdTotais() {
+  const c = ui.cmd, a = byId('ags', c.id), t = cmdTmp(), total = val(t), pago = pagoV(a), falta = Math.max(0, r2(total + (+c.gorj || 0) - pago));
+  const rec = c.pags.reduce((s, x) => s + (+String(x.valor).replace(',', '.') || 0), 0), din = c.pags.some(x => x.forma === 'dinheiro');
+  const troco = rec > falta + 0.004 && din ? r2(rec - falta) : 0;
+  return { total, pago, falta, rec, troco, html: `<dl class="dl"><dt>Subtotal</dt><dd>${brl(bruto(t))}</dd>${c.desc ? `<dt>Desconto</dt><dd>− ${brl(c.desc)}</dd>` : ''}<dt>Total</dt><dd><b>${brl(total)}</b></dd>${c.gorj ? `<dt>Gorjeta</dt><dd>${brl(c.gorj)}</dd>` : ''}${pago ? `<dt>Já pago</dt><dd>${brl(pago)}</dd>` : ''}<dt>${a.pago ? 'Situação' : 'Falta receber'}</dt><dd><b>${a.pago ? 'Comanda fechada' : brl(falta)}</b></dd>${troco ? `<dt>Troco</dt><dd><b>${brl(troco)}</b></dd>` : ''}</dl>` };
+}
+function mComanda(id, manter) {
+  const c = manter && ui.cmd?.id === id ? ui.cmd : cmdIniciar(id); if (!c) return;
+  const a = byId('ags', id), cl = byId('clientes', a.cli), sv = byId('servicos', a.srv), pr = byId('equipe', a.pro), fechada = a.pago;
+  const T = cmdTotais();
+  if (!fechada && !c.editouPag && c.pags.length === 1) c.pags[0].valor = T.falta ? String(T.falta) : '';
+  const tipoIt = { servico: 'Serviço', produto: 'Produto', outro: 'Avulso' };
+  const linhas = c.itens.map((it, i) => `<div class="row"><div class="g"><b>${esc(it.nome)}</b><small>${tipoIt[it.tipo] || 'Avulso'} · ${brl(it.valor)} cada</small></div>${fechada ? `<span>${it.qtd || 1}×</span>` : `<input name="q${i}" type="number" min="1" step="1" value="${it.qtd || 1}" aria-label="Quantidade de ${esc(it.nome)}" style="width:70px">`}<b style="white-space:nowrap">${brl((+it.valor || 0) * (it.qtd || 1))}</b>${fechada ? '' : `<button type="button" class="btn s" data-act="cmddel" data-id="${i}" aria-label="Tirar ${esc(it.nome)}">Tirar</button>`}</div>`).join('');
+  const opcoes = `<optgroup label="Serviços">${S.servicos.map(x => `<option value="s:${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</optgroup>${S.produtos.length ? `<optgroup label="Produtos">${S.produtos.map(x => `<option value="p:${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</optgroup>` : ''}<option value="outro">Outro (digitar nome e valor)</option>`;
+  const pagFeitos = (a.pags || []).length ? `<h3 style="margin-top:16px">Pagamentos recebidos</h3>${a.pags.map(x => `<div class="row"><div class="g"><b>${FORMAS[x.forma] || 'Outro'}</b><small>${x.em ? dBR(local(x.em).data) + ' às ' + local(x.em).hora : ''}</small></div><b>${brl(x.valor)}</b></div>`).join('')}` : '';
+  const pagNovos = fechada ? '' : `<h3 style="margin-top:16px">Receber agora</h3>${c.pags.map((x, i) => `<div class="grid2"><div><label for="pf${i}">Forma de pagamento</label><select id="pf${i}" name="pf${i}">${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === x.forma ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div><label for="pv${i}">Valor recebido (R$)</label><input id="pv${i}" name="pv${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(x.valor)}"></div></div>`).join('')}
+    <div class="acts" style="justify-content:flex-start">${c.pags.length < 4 ? '<button type="button" class="btn s" data-act="cmdpag">Dividir em outra forma</button>' : ''}${c.pags.length > 1 ? '<button type="button" class="btn s" data-act="cmdpagmenos">Tirar a última forma</button>' : ''}</div>
+    <p class="mut" style="font-size:13px;margin:6px 0 0">Pode receber só uma parte: o resto fica em aberto até a próxima vez. Em dinheiro, digite o valor que a pessoa entregou e o app calcula o troco.</p>`;
+  modal(`<h2>Comanda · ${esc(cl?.nome || '')}</h2><p class="mut" style="margin-top:-6px">${esc(pr?.nome || '')} · ${diaTxt(a.data)} às ${a.hora}${a.origem === 'balcao' ? ' · sem horário marcado' : ''}</p>
+  <form data-form="comanda" data-id="${id}">
+  <div class="row"><div class="g"><b>${esc(sv?.nome || 'Serviço')}</b><small>serviço do atendimento</small></div>${fechada ? `<b>${brl(c.valor)}</b>` : `<label class="sr" for="cvalor">Valor de ${esc(sv?.nome || 'serviço')}</label><input id="cvalor" name="cvalor" type="number" min="0" step="0.01" inputmode="decimal" value="${c.valor}" style="width:120px">`}</div>
+  ${linhas}
+  ${fechada ? '' : `<div class="grid2" style="margin-top:10px"><div><label for="cmd-sel">Acrescentar</label><select id="cmd-sel">${opcoes}</select></div><div style="display:flex;align-items:flex-end"><button type="button" class="btn" data-act="cmdadd" style="width:100%">Acrescentar na comanda</button></div></div>
+  <div id="cmd-outro" class="grid2" hidden><div><label for="cmd-on">Nome do item</label><input id="cmd-on" maxlength="60" placeholder="Ex.: Hidratação extra"></div><div><label for="cmd-ov">Valor (R$)</label><input id="cmd-ov" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
+  <div class="grid2"><div><label for="cdesc">Desconto (R$)</label><input id="cdesc" name="cdesc" type="number" min="0" step="0.01" inputmode="decimal" value="${c.desc || ''}" placeholder="0,00"></div><div><label for="cgorj">Gorjeta (R$)</label><input id="cgorj" name="cgorj" type="number" min="0" step="0.01" inputmode="decimal" value="${c.gorj || ''}" placeholder="0,00"></div></div>
+  <p class="mut" style="font-size:13px;margin:4px 0 0">A gorjeta vai inteira para ${esc((pr?.nome || 'o profissional').split(' ')[0])} e não entra no faturamento do negócio.</p>`}
+  <div id="cmd-tot" style="margin-top:14px">${T.html}</div>
+  ${pagFeitos}${pagNovos}
+  <div class="acts" style="margin-top:16px">${cl?.tel && (fechada || pagoV(a)) ? `<a class="btn" style="margin-right:auto" target="_blank" rel="noopener" href="${wa(cl.tel, msgRecibo(a))}">Recibo no WhatsApp</a>` : ''}${fechada ? `<button type="button" class="btn" data-act="cmdreabrir" data-id="${id}">Reabrir comanda</button><button type="button" class="btn p" data-act="close">Fechar</button>` : `<button class="btn" name="acao" value="aberto">Deixar em aberto</button><button class="btn p" name="acao" value="receber" id="cmd-receber">${(() => { const r = c.pags.reduce((t, x) => t + (+String(x.valor).replace(',', '.') || 0), 0); return r ? `Receber ${brl(Math.min(r, T.falta || r))}` : 'Receber'; })()}</button>`}</div>
+  </form>`);
+}
+function msgRecibo(a) {
+  const c = byId('clientes', a.cli), sv = byId('servicos', a.srv), l = [`• ${sv?.nome || 'Serviço'}: ${brl(base(a))}`, ...(a.itens || []).map(i => `• ${i.nome}${(i.qtd || 1) > 1 ? ` (${i.qtd}x)` : ''}: ${brl((+i.valor || 0) * (i.qtd || 1))}`)];
+  return [`Olá, ${primeiro(c)}! Aqui está o resumo do seu atendimento em ${S.biz.nome} (${dBR(a.data)}):`, '', ...l, a.desc ? `Desconto: - ${brl(a.desc)}` : null, `Total: ${brl(val(a))}`, a.gorj ? `Gorjeta: ${brl(a.gorj)}` : null, (a.pags || []).length ? `Pago: ${a.pags.map(x => `${FORMAS[x.forma] || 'Outro'} ${brl(x.valor)}`).join(', ')}` : null, !a.pago && saldo(a) ? `Falta pagar: ${brl(saldo(a))}` : null, '', 'Obrigado pela preferência!'].filter(x => x !== null).join('\n');
+}
+function mBalcao() {
+  if (!S.servicos.length || !S.equipe.length) { toast('Cadastre pelo menos um serviço e um profissional'); return; }
+  const agora = nowMin() - nowMin() % 5, pro = S.meuPro && !gestor() ? S.meuPro : (S.meuPro || S.equipe[0].id);
+  modal(`<h2>Nova comanda</h2><p class="mut" style="margin-top:-6px">Para quem chegou sem horário marcado. A comanda abre agora e fica em aberto até receber.</p><form data-form="balcao">
+  <label for="b-cli">${seg().cli}</label><select id="b-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()} (ou sem cadastro)</option>${S.clientes.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
+  <div id="b-novo" class="grid2"><div><label for="b-nn">Nome <span class="mut" style="font-weight:400">(opcional)</span></label><input id="b-nn" name="nn" placeholder="Deixe vazio para cliente sem cadastro"></div><div><label for="b-nt">WhatsApp <span class="mut" style="font-weight:400">(opcional)</span></label><input id="b-nt" name="nt" inputmode="tel"></div></div>
+  <div class="grid2"><div><label for="b-srv">Serviço</label><select id="b-srv" name="srv">${S.servicos.map(x => `<option value="${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</select></div><div><label for="b-pro">Profissional</label><select id="b-pro" name="pro">${S.equipe.map(x => `<option value="${x.id}" ${x.id === pro ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>
+  <div><label for="b-hora">Começou às</label><input id="b-hora" name="hora" type="time" value="${hm(Math.max(0, agora))}" required></div></div>
+  <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Abrir comanda</button></div></form>`);
+}
+const mProd = id => { const x = id ? S.produtos.find(y => y.id === id) : { nome: '', preco: 0 }; if (!gestor()) return; modal(`<h2>${id ? 'Editar' : 'Novo'} produto</h2><form data-form="prod" data-id="${id || ''}"><label for="pd-nome">Nome</label><input id="pd-nome" name="nome" required maxlength="80" value="${esc(x.nome)}" placeholder="Ex.: Shampoo 300 ml"><label for="pd-preco">Preço (R$)</label><input id="pd-preco" name="preco" type="number" min="0" step="0.01" inputmode="decimal" value="${x.preco}">${foot(id ? 'delprod' : '')}</form>`); };
 function mAcesso(id) {
   const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
   if (!pr) return;
@@ -862,13 +965,27 @@ const upAg = async (id, campos, msg) => { if (await q(db.from('agendamentos').up
 const A = {
   close,
   novo: () => mAg(), edit: id => mAg(id),
-  done: id => upAg(id, { status: 'concluido', pago: true }, 'Atendimento concluído'),
-  pago: id => upAg(id, { pago: true }),
+  async done(id) { if (await q(db.from('agendamentos').update({ status: 'concluido', pago: false }).eq('id', id))) { await recarregar(); mComanda(id); toast('Atendimento concluído: comanda aberta'); } },
+  comanda: id => mComanda(id),
+  balcao: () => mBalcao(),
+  prod: id => mProd(id),
+  async delprod() { const id = $('#mbox form').dataset.id; close(); if (await q(db.from('produtos').update({ ativo: false }).eq('id', id))) { toast('Produto removido'); await recarregar(); } },
+  cmdadd() {
+    cmdLer(); const sel = $('#cmd-sel')?.value, c = ui.cmd; if (!sel || !c) return;
+    if (sel === 'outro') { const nome = ($('#cmd-on')?.value || '').trim(), v = r2(String($('#cmd-ov')?.value || '').replace(',', '.')); if (!nome) { toast('Digite o nome do item'); $('#cmd-on')?.focus(); return; } c.itens.push({ tipo: 'outro', nome: nome.slice(0, 60), valor: Math.max(0, v), qtd: 1 }); }
+    else { const [t, id] = sel.split(':'), x = t === 's' ? byId('servicos', id) : S.produtos.find(y => y.id === id); if (!x) return; const ja = c.itens.find(i => i.ref === id && i.tipo === (t === 's' ? 'servico' : 'produto')); if (ja) ja.qtd = (ja.qtd || 1) + 1; else c.itens.push({ tipo: t === 's' ? 'servico' : 'produto', ref: id, nome: x.nome, valor: x.preco, qtd: 1 }); }
+    mComanda(c.id, true);
+  },
+  cmddel(i) { cmdLer(); ui.cmd.itens.splice(+i, 1); mComanda(ui.cmd.id, true); },
+  cmdpag() { cmdLer(); const T = cmdTotais(); ui.cmd.pags.push({ forma: 'dinheiro', valor: String(Math.max(0, r2(T.falta - T.rec)) || '') }); ui.cmd.editouPag = true; mComanda(ui.cmd.id, true); },
+  cmdpagmenos() { cmdLer(); ui.cmd.pags.pop(); mComanda(ui.cmd.id, true); },
+  cmdreabrir: id => confirmar('Reabrir comanda?', 'Os pagamentos registrados nesta comanda serão apagados e ela volta a ficar em aberto. Os itens continuam.', 'cmdreabrirok', id, 'Reabrir'),
+  async cmdreabrirok(id) { close(); if (await q(db.from('agendamentos').update({ pago: false, pagamentos: [], pago_em: null }).eq('id', id))) { await recarregar(); mComanda(id); } },
   falta(id) { modal(`<h2>Registrar falta</h2><form data-form="falta" data-id="${id}"><label for="f-m">Multa por falta (R$)</label><input id="f-m" type="number" min="0" step="0.01" name="multa" value="0"><p class="mut">Deixe 0 para registrar só a falta, sem multa.</p>${foot()}</form>`); },
   multapaga: id => upAg(id, { multa_paga: true }, 'Multa registrada como paga'),
   cancel: id => confirmar('Cancelar agendamento?', 'O horário volta a ficar livre na agenda e no link.', 'cancelok', id, 'Cancelar agendamento'),
   cancelok: id => { close(); upAg(id, { status: 'cancelado' }, 'Agendamento cancelado'); },
-  reabrir: id => upAg(id, { status: 'marcado', pago: false, multa: 0, multa_paga: false }),
+  reabrir: id => upAg(id, { status: 'marcado', pago: false, multa: 0, multa_paga: false, pagamentos: [], gorjeta: 0, pago_em: null }),
   dia(n) { ui.dia = addD(ui.dia, ui.modo === 'sem' ? +n * 7 : +n); render(); }, hoje() { ui.dia = today(); render(); },
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
   atualizar: async () => { await recarregar(); toast('Agenda atualizada'); },
@@ -988,6 +1105,47 @@ const F = {
     if (v.logo?.size) { try { await enviarLogo(id, v.logo); } catch (e) { toast('Negócio criado, mas a logo não subiu: ' + erroMsg(e) + '. Tente de novo em Ajustes.'); } }
     await carregarNegocio(); go('painel'); toast('Negócio criado. Bem-vindo!');
   },
+  async comanda(v, id) {
+    cmdLer(); const c = ui.cmd, a = byId('ags', id); if (!c || !a) return;
+    const T = cmdTotais(), upd = { valor: r2(c.valor), itens: c.itens.map(i => ({ tipo: i.tipo, ref: i.ref || null, nome: i.nome, valor: r2(i.valor), qtd: i.qtd || 1 })), desconto: Math.min(r2(c.desc), bruto(cmdTmp())), gorjeta: r2(c.gorj) };
+    let msg = 'Comanda salva em aberto', fechou = false, troco = 0;
+    if (v.acao === 'receber') {
+      const novos = c.pags.map(x => ({ forma: x.forma, valor: r2(String(x.valor).replace(',', '.')) })).filter(x => x.valor > 0);
+      if (!novos.length) { toast(T.falta ? 'Digite o valor recebido' : 'Nada a receber'); if (T.falta) return; }
+      let soma = novos.reduce((t, x) => t + x.valor, 0);
+      if (soma > T.falta + 0.004) {
+        const din = novos.find(x => x.forma === 'dinheiro');
+        if (!din || soma - T.falta > din.valor + 0.004) { toast('O valor recebido passa do que falta. Confira os valores.'); return; }
+        troco = r2(soma - T.falta); din.valor = r2(din.valor - troco); soma = T.falta;
+      }
+      const em = new Date().toISOString();
+      upd.pagamentos = [...(a.pags || []), ...novos.filter(x => x.valor > 0).map(x => ({ ...x, em }))];
+      if (soma >= T.falta - 0.004) { upd.pago = true; upd.pago_em = em; fechou = true; msg = 'Comanda fechada'; }
+      else msg = `Pagamento registrado. Falta ${brl(T.falta - soma)}`;
+    }
+    if (!await q(db.from('agendamentos').update(upd).eq('id', id))) return;
+    close(); ui.cmd = null; await recarregar();
+    const b = byId('ags', id), cl = byId('clientes', b?.cli);
+    if (fechou) modal(`<h2>Comanda fechada</h2><p style="margin-top:0">${esc(cl?.nome || '')} · total ${brl(val(b))}${b.gorj ? ` + ${brl(b.gorj)} de gorjeta` : ''}.</p>${troco ? `<p style="font-size:20px"><b>Troco: ${brl(troco)}</b></p>` : ''}<div class="acts">${cl?.tel ? `<a class="btn" target="_blank" rel="noopener" href="${wa(cl.tel, msgRecibo(b))}">Enviar recibo no WhatsApp</a>` : ''}<button class="btn p" data-act="close">Pronto</button></div>`);
+    else toast(msg);
+  },
+  async balcao(v) {
+    const s = byId('servicos', v.srv); if (!s || !v.hora) return;
+    let cli = v.cli;
+    if (!cli) {
+      const nome = (v.nn || '').trim();
+      if (nome) { cli = uuid(); if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome, telefone: digits(v.nt) || null }))) return; }
+      else { const av = S.clientes.find(c => c.nome === 'Cliente sem cadastro'); cli = av?.id; if (!cli) { cli = uuid(); if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: 'Cliente sem cadastro' }))) return; } }
+    }
+    const id = uuid(), inicio = toISO(today(), v.hora), fim = new Date(new Date(inicio).getTime() + s.dur * 60000).toISOString();
+    if (!await q(db.from('agendamentos').insert({ id, negocio_id: S.biz.id, cliente_id: cli, servico_id: s.id, profissional_id: v.pro, inicio, fim, status: 'concluido', pago: false, origem: 'balcao', valor: s.preco }))) return;
+    close(); await recarregar(); mComanda(id); toast('Comanda aberta');
+  },
+  async prod(v, id) {
+    const d = { nome: v.nome.trim().slice(0, 80), preco: Math.max(0, r2(v.preco)) };
+    const ok = id ? await q(db.from('produtos').update(d).eq('id', id)) : await q(db.from('produtos').insert({ ...d, negocio_id: S.biz.id }));
+    if (ok) { close(); toast(id ? 'Produto salvo' : 'Produto cadastrado'); await recarregar(); }
+  },
   async ag(v, id) {
     let cli = v.cli;
     if (!cli) {
@@ -1091,7 +1249,8 @@ document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
   const btn = f.querySelector('button:not([type=button])');
   if (f.dataset.busy) return; f.dataset.busy = '1'; if (btn) btn.disabled = true;
-  try { await F[f.dataset.form](Object.fromEntries(new FormData(f)), f.dataset.id || null, f); }
+  const v = Object.fromEntries(new FormData(f)); if (e.submitter?.name) v[e.submitter.name] = e.submitter.value;
+  try { await F[f.dataset.form](v, f.dataset.id || null, f); }
   catch (err) { toast(erroMsg(err)); console.error(err); }
   finally { if (document.contains(f)) { delete f.dataset.busy; if (btn) btn.disabled = false; } }
 });
@@ -1100,6 +1259,9 @@ document.addEventListener('change', e => {
   if (t.id === 'dia' && t.value) { ui.dia = t.value; render(); }
   else if (t.id === 'mes' && t.value) { ui.mes = t.value; render(); }
   else if (t.id === 'eqdia' && t.value) { ui.eqDia = t.value; render(); }
+  else if (t.id === 'caixadia' && t.value) { ui.caixa = t.value; render(); }
+  else if (t.id === 'cmd-sel') { $('#cmd-outro').hidden = t.value !== 'outro'; }
+  else if (t.id === 'b-cli') { $('#b-novo').hidden = !!t.value; }
   else if (t.id === 'eqmes' && t.value) { ui.eqMes = t.value; render(); }
   else if (t.id === 'lembdia' && t.value) { ui.lembDia = t.value; render(); }
   else if (t.id === 'o-logo') {
@@ -1118,6 +1280,16 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); fillHoras(null, f.dataset.id || undefined); }
+});
+// comanda: atualiza o total e o troco enquanto digita
+document.addEventListener('input', e => {
+  if (!e.target.closest('form[data-form=comanda]') || !ui.cmd) return;
+  if (/^p[fv]\d/.test(e.target.name || '')) ui.cmd.editouPag = true;
+  cmdLer(); let T = cmdTotais();
+  // enquanto ninguém digitou o valor recebido, ele acompanha o total (gorjeta, desconto, quantidades)
+  const pv = $('#pv0');
+  if (pv && !ui.cmd.editouPag && ui.cmd.pags.length === 1) { pv.value = T.falta ? String(T.falta) : ''; ui.cmd.pags[0].valor = pv.value; T = cmdTotais(); }
+  $('#cmd-tot').innerHTML = T.html; const rb = $('#cmd-receber'); if (rb) rb.textContent = T.rec ? `Receber ${brl(Math.min(T.rec, T.falta))}` : 'Receber';
 });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { ui.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) { } } });
 document.addEventListener('focusin', e => { if (e.target.id?.startsWith('mod-')) ui.ta = e.target; });
