@@ -61,7 +61,7 @@ const FEATS = [
 let PLANOS = [
   { id: 'essencial', nome: 'Essencial', preco: 0, pros: 1, itens: ['1 profissional', 'Agenda e link de agendamento', 'Até 50 agendamentos por mês', 'Cadastro de clientes'] },
   { id: 'profissional', nome: 'Profissional', preco: 39.9, pros: 3, itens: ['Até 3 profissionais', 'Agendamentos ilimitados', 'Lembretes pelo WhatsApp', 'Financeiro e metas', 'Fichas de atendimento'] },
-  { id: 'equipe', nome: 'Equipe', preco: 89.9, pros: 10, itens: ['Até 10 profissionais', 'Tudo do Profissional', 'Comissões da equipe', 'Relatórios completos', 'Página com sua marca'] }
+  { id: 'equipe', nome: 'Equipe', preco: 89.9, pros: 10, itens: ['Até 10 profissionais', 'Tudo do Profissional', 'Comissões da equipe', 'Página com sua marca'] }
 ];
 
 /* ================= estado ================= */
@@ -400,7 +400,7 @@ function cliStats(c) {
 const vipIds = () => S.clientes.map(c => [c.id, cliStats(c).tot]).sort((a, b) => b[1] - a[1]).slice(0, 3).filter(x => x[1] > 0).map(x => x[0]);
 
 /* ================= página inicial ================= */
-const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}">${p.id === 'profissional' ? '<span class="tag" style="align-self:flex-start">Mais escolhido</span>' : ''}<h3 style="margin-top:8px">${p.nome}</h3><div class="pr">${p.preco ? brl(p.preco) : 'Grátis'}${p.preco ? '<small> /mês</small>' : ''}</div><ul>${p.itens.map(i => `<li>${i}</li>`).join('')}</ul>${app ? (S.biz.plano === p.id ? '<span class="btn" aria-disabled="true">Plano atual</span>' : `<button class="btn p" data-act="plano" data-id="${p.id}">Escolher ${p.nome}</button>`) : `<a class="btn ${p.id === 'profissional' ? 'p' : ''}" href="#cadastro">Testar grátis</a>`}</div>`;
+const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}">${p.id === 'profissional' ? '<span class="tag" style="align-self:flex-start">Recomendado</span>' : ''}<h3 style="margin-top:8px">${p.nome}</h3><div class="pr">${p.preco ? brl(p.preco) : 'Grátis'}${p.preco ? '<small> /mês</small>' : ''}</div><ul>${p.itens.map(i => `<li>${i}</li>`).join('')}</ul>${app ? (S.biz.plano === p.id ? '<span class="btn" aria-disabled="true">Plano atual</span>' : `<button class="btn p" data-act="plano" data-id="${p.id}">Escolher ${p.nome}</button>`) : `<a class="btn ${p.id === 'profissional' ? 'p' : ''}" href="#cadastro">${p.preco ? 'Testar 14 dias grátis' : 'Começar grátis'}</a>`}</div>`;
 function renderLand() {
   $('#segs').innerHTML = Object.values(SEG).map(s => `<div class="seg"><b>${s.nome}</b><span>${s.ex}</span></div>`).join('');
   $('#feats').innerHTML = FEATS.map(([a, b]) => `<div class="feat"><b>${a}</b><span>${b}</span></div>`).join('');
@@ -455,6 +455,11 @@ const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lemb
 function renderSide(r) {
   $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}"${k === r ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
 }
+const ICO = {
+  esq: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  dir: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
+  atualizar: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>'
+};
 const head = (t, extra = '') => `<div class="vh"><h1 tabindex="-1">${t}</h1>${extra}</div>`;
 
 function vPainel() {
@@ -578,11 +583,12 @@ function agCard(a) {
     : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : aberta(a) ? `<button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : a.status === 'concluido' ? `<button class="btn s" data-act="comanda" data-id="${a.id}">Ver comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
   return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} ${aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')}${a.itens?.length ? ` + ${a.itens.length} ite${a.itens.length > 1 ? 'ns' : 'm'}` : ''} · ${s?.dur || 0} min · ${brl(val(a))}${aberta(a) && pagoV(a) ? ` · falta ${brl(saldo(a))}` : ''}${a.origem === 'link' ? ' · pelo link' : a.origem === 'balcao' ? ' · sem horário marcado' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
 }
+document.addEventListener('toggle', e => { if (e.target.matches?.('details.abertas')) ui.abertas = e.target.open; }, true);
 function boxAbertas() {
   const l = S.ags.filter(aberta).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   if (!l.length) return '';
   const tot = l.reduce((t, a) => t + saldo(a), 0);
-  return `<div class="box"><h3>Comandas em aberto <span class="mut" style="font-weight:400;font-size:14px">${l.length} · ${brl(tot)} a receber</span></h3>${l.slice(0, 8).map(a => `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data)}</span><div class="g"><b>${esc(byId('clientes', a.cli)?.nome)}</b><small>${esc(byId('servicos', a.srv)?.nome || '')}${gestor() ? ' · ' + esc(byId('equipe', a.pro)?.nome || '') : ''}${pagoV(a) ? ` · já pagou ${brl(pagoV(a))}` : ''}</small></div><b style="white-space:nowrap">${brl(saldo(a))}</b><button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar</button></div>`).join('')}${l.length > 8 ? `<p class="mut nota">E mais ${l.length - 8}. Aparecem todas na agenda de cada dia.</p>` : ''}</div>`;
+  return `<details class="box abertas"${ui.abertas ? ' open' : ''}><summary><span class="ab-t"><b>${l.length === 1 ? '1 comanda em aberto' : l.length + ' comandas em aberto'}</b><span class="mut">${brl(tot)} a receber</span></span><span class="ab-ver">Ver</span></summary>${l.slice(0, 8).map(a => `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data)}</span><div class="g"><b>${esc(byId('clientes', a.cli)?.nome)}</b><small>${esc(byId('servicos', a.srv)?.nome || '')}${gestor() ? ' · ' + esc(byId('equipe', a.pro)?.nome || '') : ''}${pagoV(a) ? ` · já pagou ${brl(pagoV(a))}` : ''}</small></div><b style="white-space:nowrap">${brl(saldo(a))}</b><button class="btn s" data-act="comanda" data-id="${a.id}" aria-label="Fechar comanda de ${esc(byId('clientes', a.cli)?.nome || 'cliente')}">Fechar</button></div>`).join('')}${l.length > 8 ? `<p class="mut nota">E mais ${l.length - 8}. Aparecem todas na agenda de cada dia.</p>` : ''}</details>`;
 }
 function caixaDo(d) {
   const formas = {}, conta = a => (a.pags || []).forEach(x => { if (x.em && local(x.em).data === d) formas[x.forma] = (formas[x.forma] || 0) + (+x.valor || 0); });
@@ -603,7 +609,7 @@ function boxCaixa() {
 }
 function vAgenda() {
   const d = ui.dia, dt = parse(d);
-  const ctl = `<div class="ctl"><button class="btn s" data-act="dia" data-id="-1" aria-label="Anterior">‹</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo">›</button><button class="btn s" data-act="hoje">Hoje</button><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s" data-act="atualizar">Atualizar</button><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`;
+  const ctl = `<div class="ctl agctl"><span class="grp nav-dia"><button class="btn s" data-act="dia" data-id="-1" aria-label="Dia anterior">${ICO.esq}</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo dia">${ICO.dir}</button><button class="btn s" data-act="hoje">Hoje</button></span><span class="grp"><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s ico" data-act="atualizar" aria-label="Atualizar agenda" title="Atualizar agenda">${ICO.atualizar}</button></span><span class="grp acoes"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></span></div>`;
   let body;
   if (ui.modo === 'dia') {
     body = `<p class="mut" style="margin-top:-8px">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]}</p><div class="agc">${S.equipe.map(p => { const as = S.ags.filter(a => a.data === d && a.pro === p.id).sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)} <span class="mut" style="font-weight:400">· ${((n) => n === 1 ? '1 horário' : n + ' horários')(as.filter(a => a.status !== 'cancelado').length)}</span></b>${as.length ? as.map(agCard).join('') : `<p class="mut" style="font-size:14px">${trabalha(p.id, d) ? 'Agenda livre' : 'Folga neste dia'}</p>`}</div>`; }).join('')}</div>`;
@@ -611,7 +617,7 @@ function vAgenda() {
     const ini = addD(d, -dt.getDay());
     body = `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addD(ini, i), as = S.ags.filter(a => a.data === x && a.status !== 'cancelado').sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="d ${x === today() ? 'hoje' : ''}" data-act="verdia" data-id="${x}"><b>${DOW[i]} ${dBR(x)}</b>${as.map(a => `<div class="e" style="${a.status === 'falta' ? 'border-left-color:var(--red)' : ''}">${a.hora} ${esc(byId('clientes', a.cli)?.nome.split(' ')[0])}</div>`).join('') || '<span class="mut" style="font-size:12px">Livre</span>'}</div>`; }).join('')}</div>`;
   }
-  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + boxAbertas() + body;
+  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body + boxAbertas();
 }
 const abasLemb = () => { const n = horaDeVoltar().filter(x => !x.avisado).length; return `<div class="seg2 abas" role="tablist"><button role="tab" aria-selected="${ui.lembAba !== 'voltar'}" class="${ui.lembAba !== 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="horarios">Horários marcados</button><button role="tab" aria-selected="${ui.lembAba === 'voltar'}" class="${ui.lembAba === 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="voltar">Hora de voltar${n ? ` <span class="n">${n}</span>` : ''}</button></div>`; };
 function vLembretes() {
@@ -698,7 +704,7 @@ function vFin() {
 }
 function boxFid() {
   const f = S.biz.fid;
-  return `<div class="box" id="aj-fid"><h3>Cartão fidelidade</h3><p class="mut" style="margin-top:0">Cada atendimento concluído vira um selo. Ao completar a cartela, o ${seg().cli.toLowerCase()} ganha o prêmio. Cada pessoa tem um link para ver o próprio cartão, e o progresso vai junto na mensagem de retorno.</p>
+  return `<div class="box" id="aj-fid"><h3 tabindex="-1">Cartão fidelidade</h3><p class="mut" style="margin-top:0">Cada atendimento concluído vira um selo. Ao completar a cartela, o ${seg().cli.toLowerCase()} ganha o prêmio. Cada pessoa tem um link para ver o próprio cartão, e o progresso vai junto na mensagem de retorno.</p>
   <form data-form="fid"><label class="chk"><input type="checkbox" name="ativa" ${f.ativa ? 'checked' : ''}> <span>Usar cartão fidelidade</span></label>
   <div class="grid2"><div><label for="fi-meta">Selos para ganhar</label><input id="fi-meta" name="meta" type="number" min="2" max="50" required value="${f.meta}"></div><div><label for="fi-premio">Prêmio</label><input id="fi-premio" name="premio" maxlength="80" placeholder="Ex.: uma esmaltação em gel grátis" value="${esc(f.premio)}"></div></div>
   <label>Quais serviços valem selo</label><p class="mut" style="font-size:13px;margin:0 0 6px">Nenhum marcado = todos valem.</p><div class="chks">${S.servicos.map(sv => `<label class="chk"><input type="checkbox" name="srv_${sv.id}" ${f.srvs.includes(sv.id) ? 'checked' : ''}> <span>${esc(sv.nome)}</span></label>`).join('')}</div>
@@ -706,7 +712,7 @@ function boxFid() {
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar cartão</button></div></form></div>`;
 }
 function boxModelos() {
-  return `<div class="box" id="aj-msg"><h3>Mensagens prontas</h3><p class="mut" style="margin-top:0">O texto que já vem escrito quando você manda uma mensagem pelo app. Dá para ajustar cada envio na hora. Toque num campo e depois numa etiqueta para colocar o dado no lugar.</p>
+  return `<div class="box" id="aj-msg"><h3 tabindex="-1">Mensagens prontas</h3><p class="mut" style="margin-top:0">O texto que já vem escrito quando você manda uma mensagem pelo app. Dá para ajustar cada envio na hora. Toque num campo e depois numa etiqueta para colocar o dado no lugar.</p>
   <div class="vars">${VARS.map(([k, t]) => `<button type="button" data-act="insvar" data-id="${k}" title="${t}">{${k}}</button>`).join('')}</div>
   <form data-form="modelos">${Object.entries(MODELOS).map(([k, [nome, quando]]) => `<label for="mod-${k}">${nome}</label><p class="mut" style="font-size:13px;margin:0 0 6px">${quando}</p><textarea id="mod-${k}" name="${k}" rows="5" style="width:100%;resize:vertical">${esc(modelo(k))}</textarea><p style="font-size:13px;margin:4px 0 8px"><button type="button" class="lnk sub" data-act="modpadrao" data-id="${k}">Voltar ao texto padrão</button></p>`).join('')}
   <div class="acts" style="margin-top:6px"><button class="btn p">Salvar mensagens</button></div></form></div>`;
@@ -728,16 +734,17 @@ function vPerfil() {
 function vAjustes() {
   const b = S.biz;
   if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
-  return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3>
+  const atalhos = [['aj-dados', 'Negócio'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
+  return head('Ajustes') + `<nav class="atalhos" aria-label="Seções de Ajustes">${atalhos.map(([id, t]) => `<button type="button" class="btn s" data-act="irpara" data-id="${id}">${t}</button>`).join('')}</nav><div class="box" id="aj-dados"><h3 tabindex="-1">Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
   <form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
   <label for="b-agpor">Na página de agendamento, o cliente escolhe primeiro</label><select id="b-agpor" name="agpor"><option value="servico" ${b.agendarPor !== 'profissional' ? 'selected' : ''}>O serviço (depois com quem)</option><option value="profissional" ${b.agendarPor === 'profissional' ? 'selected' : ''}>O profissional (depois os serviços e preços dele)</option></select>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
   ${boxFid()}${boxModelos()}
-  <div class="box"><h3>Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
-  ${dono() ? `<h2 style="margin-top:10px">Plano de assinatura</h2><p class="mut">O pagamento recorrente ainda vai ser integrado (Stripe, Mercado Pago ou Asaas). Por segurança, o plano só muda quando o pagamento for confirmado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
-  <div class="box" style="margin-top:24px"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
+  <div class="box" id="aj-link"><h3 tabindex="-1">Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
+  ${dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
+  <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
 }
 
 /* ================= página pública (cliente sem login) ================= */
@@ -1137,6 +1144,7 @@ const A = {
   desfazer() { const f = toast.desfazer; fechaToast(); f?.(); },
   fechatoast() { fechaToast(); },
   pular() { $('#view h1')?.focus(); },
+  irpara(id) { const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ block: 'start' }); (el.matches('h2,h3') ? el : el.querySelector('h3'))?.focus({ preventScroll: true }); },
   meta() { modal(`<h2>Meta de faturamento</h2><form data-form="meta"><label for="m-v">Meta mensal (R$)</label><input id="m-v" type="number" min="0" step="100" name="meta" value="${S.meta}">${foot()}</form>`); },
   semlogo() { confirmar('Remover a logo?', 'O app volta a mostrar a inicial do nome. Quem já instalou no celular pode continuar vendo o ícone antigo até reinstalar.', 'semlogook', '', 'Remover logo'); },
   async semlogook() {

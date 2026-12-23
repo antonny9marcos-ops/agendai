@@ -299,3 +299,30 @@ input[type=time],input[type=date],input[type=month]{-webkit-appearance:none;appe
 form input[type=time]{display:block}
 input::-webkit-date-and-time-value{text-align:start;min-height:1.25em}
 input[type=checkbox],input[type=radio],.chk input{accent-color:var(--ink)}
+/* Nota 8 (rodada 1, 23/12/2026) */
+details.abertas{padding:0}
+details.abertas>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;min-height:56px;cursor:pointer;border-radius:inherit}
+details.abertas>summary::-webkit-details-marker{display:none}
+details.abertas>summary:focus-visible{outline:2px solid var(--gold-ink);outline-offset:2px}
+details.abertas .ab-t{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;min-width:0}
+details.abertas .ab-t .mut{font-size:14px}
+details.abertas .ab-ver{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;white-space:nowrap}
+details.abertas .ab-ver::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+details.abertas[open] .ab-ver{font-size:0;gap:0}details.abertas[open] .ab-ver::before{content:"Esconder";font-size:14px;margin-right:6px}
+details.abertas[open] .ab-ver::after{transform:translateY(2px) rotate(-135deg)}
+details.abertas>:not(summary){margin-inline:18px}details.abertas>:last-child{margin-bottom:14px}
+#view .ctl .grp{display:inline-flex;gap:8px;align-items:center;flex-wrap:nowrap}
+#view .ctl .grp>*{min-height:44px;box-sizing:border-box}
+#view .ctl .grp>.btn.s{min-width:44px}
+.btn.ico{padding:0}.btn svg{flex:none}
+@media(max-width:600px){
+  .agctl{gap:10px;width:100%}
+  .agctl .grp{flex:1 1 100%}
+  .agctl .nav-dia input{flex:1;min-width:0}
+  .agctl .acoes>.btn{flex:1 1 0;padding-inline:10px}
+}
+.atalhos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.atalhos .btn{flex:none;min-height:40px}
+#view h3[tabindex="-1"]:focus,#view h2[tabindex="-1"]:focus{outline:none}
+[id^="aj-"]{scroll-margin-top:16px}
+.tag{text-transform:none;letter-spacing:0;font-size:12px}
