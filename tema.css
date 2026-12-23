@@ -326,3 +326,18 @@ details.abertas>:not(summary){margin-inline:18px}details.abertas>:last-child{mar
 #view h3[tabindex="-1"]:focus,#view h2[tabindex="-1"]:focus{outline:none}
 [id^="aj-"]{scroll-margin-top:16px}
 .tag{text-transform:none;letter-spacing:0;font-size:12px}
+/* Página inicial: sem cartão e dúvidas (23/12/2026) */
+.l-hero .l-copy>p.l-semcartao{margin:12px 0 0;font-size:14px;color:var(--ink-muted)}
+.l-fim-cta{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.l-fim-cta p{margin:0;color:#1c1917;font-weight:600;font-size:15px}
+.l-faq{padding-top:8px;padding-bottom:88px}
+.l-faq h2{margin-bottom:20px}
+.l-faq-l{display:grid;gap:10px;max-width:780px}
+.l-faq details{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.l-faq summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 20px;min-height:56px;font-weight:700;font-size:16px;cursor:pointer;border-radius:16px}
+.l-faq summary::-webkit-details-marker{display:none}
+.l-faq summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-3px) rotate(45deg)}
+.l-faq details[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.l-faq summary:focus-visible{outline:2px solid var(--gold-ink);outline-offset:2px}
+.l-faq details p{margin:0;padding:0 20px 18px;max-width:65ch;color:var(--ink-muted);line-height:1.6}
+.l-faq details p a{color:var(--gold-ink)}

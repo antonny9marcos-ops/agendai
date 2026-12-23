@@ -400,7 +400,7 @@ function cliStats(c) {
 const vipIds = () => S.clientes.map(c => [c.id, cliStats(c).tot]).sort((a, b) => b[1] - a[1]).slice(0, 3).filter(x => x[1] > 0).map(x => x[0]);
 
 /* ================= página inicial ================= */
-const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}">${p.id === 'profissional' ? '<span class="tag" style="align-self:flex-start">Recomendado</span>' : ''}<h3 style="margin-top:8px">${p.nome}</h3><div class="pr">${p.preco ? brl(p.preco) : 'Grátis'}${p.preco ? '<small> /mês</small>' : ''}</div><ul>${p.itens.map(i => `<li>${i}</li>`).join('')}</ul>${app ? (S.biz.plano === p.id ? '<span class="btn" aria-disabled="true">Plano atual</span>' : `<button class="btn p" data-act="plano" data-id="${p.id}">Escolher ${p.nome}</button>`) : `<a class="btn ${p.id === 'profissional' ? 'p' : ''}" href="#cadastro">${p.preco ? 'Testar 14 dias grátis' : 'Começar grátis'}</a>`}</div>`;
+const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}">${p.id === 'profissional' ? '<span class="tag" style="align-self:flex-start">Recomendado</span>' : ''}<h3 style="margin-top:8px">${p.nome}</h3><div class="pr">${p.preco ? brl(p.preco) : 'Grátis'}${p.preco ? '<small> /mês</small>' : ''}</div><ul>${p.itens.map(i => `<li>${i}</li>`).join('')}</ul>${app ? (S.biz.plano === p.id ? '<span class="btn" aria-disabled="true">Plano atual</span>' : `<button class="btn p" data-act="plano" data-id="${p.id}">Escolher ${p.nome}</button>`) : `<a class="btn ${p.id === 'profissional' ? 'p' : ''}" href="#cadastro">${p.preco ? 'Testar grátis por 14 dias' : 'Começar grátis'}</a>`}</div>`;
 function renderLand() {
   $('#segs').innerHTML = Object.values(SEG).map(s => `<div class="seg"><b>${s.nome}</b><span>${s.ex}</span></div>`).join('');
   $('#feats').innerHTML = FEATS.map(([a, b]) => `<div class="feat"><b>${a}</b><span>${b}</span></div>`).join('');
@@ -1031,7 +1031,7 @@ function render() {
   if (P.slug) { show('pub'); renderPub(); return; }
   let r = location.hash.slice(1) || 'inicio';
   // seções da página inicial: o link leva até a seção, sem sair da página
-  if (['inicio', 'planos', 'como-funciona'].includes(r)) {
+  if (['inicio', 'planos', 'como-funciona', 'duvidas'].includes(r)) {
     show('land'); renderLand();
     if (r === 'inicio') scrollTo(0, 0); else $('#' + r).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     return;
