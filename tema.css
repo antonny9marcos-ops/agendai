@@ -258,3 +258,12 @@ label.btn{position:relative;cursor:pointer;display:inline-flex;align-items:cente
 @media(max-width:760px){.pcel small{max-width:12em}}
 .chks{display:flex;flex-wrap:wrap;gap:10px 18px;margin:4px 0 2px}.chks .chk{margin:0!important}
 .logo-up .acts{justify-content:flex-start!important}
+
+/* preço e tempo de cada profissional (tabela com marcar / preço / tempo) */
+.pxp{margin:4px 0 6px}
+.pxp-r{display:grid;grid-template-columns:minmax(0,1fr) 96px 80px;gap:8px;align-items:center;padding:3px 0}
+.pxp-r input[type=number]{min-height:40px;padding:6px 10px;margin:0}
+.pxp-r .chk span{overflow-wrap:anywhere}
+.pxp-h{font-size:13px;color:var(--mut);font-weight:600;padding-bottom:0}
+.pxp-v{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:baseline;margin:0}
+.pxp-v span{font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -240,7 +240,7 @@ async function carregarNegocio() {
   const salvo = lsGet(LS_NEG), m = lista.find(x => x.negocios.id === salvo) || lista[0], n = m.negocios;
   S = {
     biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento,
-      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {}, logo: n.logo_url || '' },
+      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {}, logo: n.logo_url || '', agendarPor: n.agendar_por || 'servico' },
     papel: m.papel, lista: lista.map(x => ({ id: x.negocios.id, nome: x.negocios.nome, papel: x.papel })),
     meta: +n.meta_mensal, servicos: [], equipe: [], clientes: [], ags: [], despesas: [], convites: []
   };
@@ -262,22 +262,34 @@ async function carregarTudo() {
   ]);
   S.produtos = pd.map(x => ({ id: x.id, nome: x.nome, preco: +x.preco }));
   S.servicos = sv.map(s => ({ id: s.id, nome: s.nome, dur: s.duracao_min, preco: +s.preco, ret: s.retorno_dias || null }));
-  S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id, foto: p.foto_url || '', apres: p.apresentacao || '', whats: p.whatsapp || '', dias: p.dias?.length ? p.dias : null, abre: p.abre?.slice(0, 5) || '', fecha: p.fecha?.slice(0, 5) || '', servs: p.servicos || [] }));
+  S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id, foto: p.foto_url || '', apres: p.apresentacao || '', whats: p.whatsapp || '', dias: p.dias?.length ? p.dias : null, abre: p.abre?.slice(0, 5) || '', fecha: p.fecha?.slice(0, 5) || '', servs: p.servicos || [], precos: p.precos || {}, defP: !!p.define_precos, precosEm: p.precos_em || '', precosPor: p.precos_por || '' }));
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '', resg: c.fidelidade_resgates || 0, token: c.cartao_token, retAv: c.retorno_avisado_em || '' }));
-  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, lemb: a.lembrete_em, conf: a.confirmado_em }));
+  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, lemb: a.lembrete_em, conf: a.confirmado_em }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
 async function recarregar() { try { await carregarTudo(); } catch (e) { toast(erroMsg(e)); } render(); }
 
 /* ================= regras da agenda ================= */
-const durDe = a => byId('servicos', a.srv)?.dur || 30;
+const durDe = a => a.dur || byId('servicos', a.srv)?.dur || 30;
 const busy = (data, pro, ini, dur, ign) => S.ags.some(a => a.id !== ign && a.pro === pro && a.data === data && a.status !== 'cancelado' && ini < tm(a.hora) + durDe(a) && ini + dur > tm(a.hora));
 // horário, dias e serviços de cada profissional (vazio = igual ao negócio)
 const horaPro = id => { const p = byId('equipe', id); return { abre: p?.abre || S.biz.abre, fecha: p?.fecha || S.biz.fecha, dias: p?.dias || S.biz.dias }; };
 const trabalha = (id, data) => horaPro(id).dias.includes(parse(data).getDay());
 const fazServico = (id, srv) => { const p = byId('equipe', id); return !p?.servs?.length || p.servs.includes(srv); };
+// preço e tempo de cada profissional (vazio = os do serviço)
+const ajPro = (pro, srv) => byId('equipe', pro)?.precos?.[srv] || {};
+const precoDe = (pro, srv) => { const x = ajPro(pro, srv).preco; return x != null ? +x : (byId('servicos', srv)?.preco || 0); };
+const durSrv = (pro, srv) => +ajPro(pro, srv).dur || byId('servicos', srv)?.dur || 30;
+const quemFaz = srv => S.equipe.filter(p => fazServico(p.id, srv));
+const faixaSrv = s => { const v = quemFaz(s.id).map(p => precoDe(p.id, s.id)); if (!v.length) return brl(s.preco); const a = Math.min(...v), b = Math.max(...v); return a === b ? brl(a) : `${brl(a)} a ${brl(b)}`; };
+const faixaDur = s => { const v = quemFaz(s.id).map(p => durSrv(p.id, s.id)); if (!v.length) return `${s.dur} min`; const a = Math.min(...v), b = Math.max(...v); return a === b ? `${a} min` : `${a} a ${b} min`; };
+// tabela de serviços com marcar, preço e tempo (perfil do profissional e Meu perfil)
+const tabPrecos = p => `<div class="pxp"><div class="pxp-r pxp-h" aria-hidden="true"><span>Serviço</span><span>Preço (R$)</span><span>Tempo (min)</span></div>${S.servicos.map(s => { const aj = p?.precos?.[s.id] || {}, faz = !p || !p.servs.length || p.servs.includes(s.id); return `<div class="pxp-r"><label class="chk" style="margin:0"><input type="checkbox" name="srv_${s.id}" ${faz ? 'checked' : ''}> <span>${esc(s.nome)}</span></label><input name="pp_${s.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${s.preco}" value="${aj.preco ?? ''}" aria-label="Preço de ${esc(s.nome)} em reais"><input name="pd_${s.id}" type="number" min="5" max="720" step="5" inputmode="numeric" placeholder="${s.dur}" value="${aj.dur ?? ''}" aria-label="Tempo de ${esc(s.nome)} em minutos"></div>`; }).join('')}</div>`;
+const lerAj = (pr, du) => { const x = {}; pr = String(pr ?? '').replace(',', '.').trim(); du = String(du ?? '').trim(); if (pr !== '' && !isNaN(+pr)) x.preco = Math.max(0, r2(pr)); if (du !== '' && +du >= 5) x.dur = Math.min(720, Math.round(+du)); return x; };
+const lerPrecos = (v, ids) => { const o = {}; ids.forEach(id => { const x = lerAj(v['pp_' + id], v['pd_' + id]); if (Object.keys(x).length) o[id] = x; }); return o; };
+const ultimaMud = p => p.precosEm ? `Última mudança nos serviços e preços: ${esc(p.precosPor || 'Responsável')}, em ${dBR(local(p.precosEm).data)}.` : '';
 const linkPro = id => `${linkPublico()}&pro=${id}`;
 const avatar = (p, cls = '') => p?.foto ? `<img class="av ${cls}" src="${esc(p.foto)}" alt="">` : `<span class="av mono ${cls}" aria-hidden="true">${esc((p?.nome || '?').trim().charAt(0).toUpperCase())}</span>`;
 const resumoHorario = p => { const h = horaPro(p.id), dias = [...h.dias].sort().map(d => DOW[d]).join(', '); return `${dias} · ${h.abre} às ${h.fecha}`; };
@@ -613,7 +625,7 @@ function vClientes() {
     `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Nome</th><th>WhatsApp</th><th>Visitas</th><th>Total gasto</th><th>Faltas</th><th>Última visita</th></tr></thead><tbody>${list.map(c => { const s = cliStats(c); return `<tr class="click" data-act="cli" data-id="${c.id}"><td><b>${esc(c.nome)}</b> ${vip.includes(c.id) ? '<span class="chip vip">Top cliente</span>' : ''}</td><td>${esc(c.tel)}</td><td>${s.vis}</td><td>${brl(s.tot)}</td><td>${s.falt}${s.pend ? ` <span class="chip falta">${brl(s.pend)} pendente</span>` : ''}</td><td>${s.ult ? dBR(s.ult) + '/' + s.ult.slice(2, 4) : '—'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">Nenhum ${seg().cli.toLowerCase()} encontrado.</td></tr>`}</tbody></table></div>`;
 }
 function vServicos() {
-  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${s.dur} min</td><td>${brl(s.preco)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento.</p>
+  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${faixaDur(s)}</td><td>${faixaSrv(s)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento. Quando cada profissional cobra um valor, aparece a faixa de preço; abra o serviço para ver quem faz e quanto cobra.</p>
   <h2 class="sec" style="display:flex;justify-content:space-between;align-items:center;gap:12px">Produtos <button class="btn s" data-act="prod">Novo produto</button></h2>
   <div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Produto</th><th>Preço</th><th>Vendidos no mês</th></tr></thead><tbody>${S.produtos.map(x => `<tr class="click" data-act="prod" data-id="${x.id}"><td><b>${esc(x.nome)}</b></td><td>${brl(x.preco)}</td><td>${S.ags.filter(a => a.pago && inMes(a.data, today().slice(0, 7))).reduce((t, a) => t + (a.itens || []).filter(i => i.ref === x.id).reduce((u, i) => u + (+i.qtd || 1), 0), 0)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhum produto. Cadastre o que você vende no balcão (shampoo, esmalte, ração...) para lançar na comanda com um toque.</td></tr>'}</tbody></table></div><p class="mut">Produtos não aparecem no link de agendamento e não entram na comissão da equipe.</p>`;
 }
@@ -681,14 +693,16 @@ function boxModelos() {
 function vPerfil() {
   const p = byId('equipe', S.meuPro);
   if (!p) return head('Meu perfil') + '<div class="box"><p style="margin:0">Seu perfil ainda não está ligado a um profissional. Fale com o responsável.</p></div>';
-  const servs = p.servs.length ? S.servicos.filter(x => p.servs.includes(x.id)).map(x => x.nome).join(', ') : 'Todos os serviços';
+  const meus = S.servicos.filter(x => fazServico(p.id, x.id));
+  const boxPrecos = p.defP ? `<div class="box"><h3>Seus serviços e preços</h3><p class="mut" style="margin-top:0;font-size:14px">Marque o que você faz e digite quanto cobra e quanto tempo leva. Vazio = o valor e o tempo normais de ${esc(S.biz.nome)}. Aparece assim na página de agendamento.</p><form data-form="meusprecos">${tabPrecos(p)}<div class="acts" style="margin-top:12px"><button class="btn p">Salvar serviços e preços</button></div></form>${ultimaMud(p) ? `<p class="mut" style="font-size:13px;margin:10px 0 0">${ultimaMud(p)}</p>` : ''}</div>`
+    : `<div class="box"><h3>Seus serviços e preços</h3>${meus.length ? `<div class="pxp-v">${meus.map(x => `<b>${esc(x.nome)}</b><span>${durSrv(p.id, x.id)} min</span><span>${brl(precoDe(p.id, x.id))}</span>`).join('')}</div>` : '<p class="mut" style="margin:0">Nenhum serviço ainda.</p>'}<p class="mut" style="font-size:13px;margin:10px 0 0">Os preços são definidos pelo responsável. Para mudar, converse com ele ou ela.</p></div>`;
   return head('Meu perfil') + `<div class="cols"><div class="box"><h3>Como os clientes veem você</h3><form data-form="meuperfil">
   <div class="logo-up"><span class="logo-prev redondo" id="e-prev">${p.foto ? `<img src="${esc(p.foto)}" alt="">` : `<span class="mono" aria-hidden="true">${esc(p.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>${esc(p.nome)}</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Sua foto aparece na página de agendamento, na hora de escolher com quem marcar.</p><div class="acts"><label class="btn s" for="e-foto">${p.foto ? 'Trocar foto' : 'Colocar foto'}<input id="e-foto" class="sr" name="foto" type="file" accept="image/png,image/jpeg,image/webp"></label>${p.foto ? '<label class="chk" style="margin:0"><input type="checkbox" name="semfoto"> <span>Tirar foto</span></label>' : ''}</div></div></div>
   <label for="m-apres">Apresentação</label><input id="m-apres" name="apres" maxlength="160" value="${esc(p.apres)}" placeholder="Ex.: Especialista em loiro e mechas">
   <label for="m-whats">Seu WhatsApp</label><input id="m-whats" name="whats" inputmode="tel" value="${esc(p.whats)}" placeholder="11 99999-0000">
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar perfil</button></div></form></div>
   <div><div class="box"><h3>Seu link de agendamento</h3><p class="mut" style="margin-top:0">Abre a página de ${esc(S.biz.nome)} já com você escolhido. Bom para colocar no seu Instagram.</p><p class="mut" style="font-size:13px;overflow-wrap:anywhere">${esc(linkPro(p.id))}</p><div class="acts"><button class="btn s p" data-act="copylinkpro" data-id="${p.id}">Copiar link</button><a class="btn s" href="${esc(linkPro(p.id))}" target="_blank" rel="noopener">Abrir</a></div></div>
-  <div class="box"><h3>Combinado com ${esc(S.biz.nome)}</h3><dl class="dl"><dt>Horário</dt><dd>${resumoHorario(p)}</dd><dt>Serviços</dt><dd>${esc(servs)}</dd><dt>Comissão</dt><dd>${p.com}%</dd></dl><p class="mut" style="font-size:13px;margin:10px 0 0">Para mudar horário, folgas, serviços ou comissão, fale com o responsável.</p></div></div></div>`;
+  <div class="box"><h3>Combinado com ${esc(S.biz.nome)}</h3><dl class="dl"><dt>Horário</dt><dd>${resumoHorario(p)}</dd><dt>Comissão</dt><dd>${p.com}%</dd></dl><p class="mut" style="font-size:13px;margin:10px 0 0">Para mudar horário, folgas ou comissão, fale com o responsável.</p></div>${boxPrecos}</div></div>`;
 }
 function vAjustes() {
   const b = S.biz;
@@ -696,6 +710,7 @@ function vAjustes() {
   return head('Ajustes') + `<div class="box"><h3>Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
   <form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
+  <label for="b-agpor">Na página de agendamento, o cliente escolhe primeiro</label><select id="b-agpor" name="agpor" style="max-width:360px"><option value="servico" ${b.agendarPor !== 'profissional' ? 'selected' : ''}>O serviço (depois com quem)</option><option value="profissional" ${b.agendarPor === 'profissional' ? 'selected' : ''}>O profissional (depois os serviços e preços dele)</option></select>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
   ${boxFid()}${boxModelos()}
@@ -707,8 +722,14 @@ function vAjustes() {
 /* ================= página pública (cliente sem login) ================= */
 const proPub = id => P.pros.find(x => x.id === id);
 const prosDo = srv => P.pros.filter(x => !x.servicos?.length || x.servicos.includes(srv));
+// preço e tempo de um profissional num serviço (vazio = os do serviço)
+const ppub = (x, s) => { const a = x?.precos?.[s.id] || {}; return { preco: a.preco != null ? +a.preco : +s.preco, dur: +a.dur || s.duracao_min }; };
+const precoTxt = v => +v ? brl(v) : 'Sem custo';
+const durTxt = m => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` : `${m} min`;
+const faixaPub = s => { const v = prosDo(s.id).map(p => ppub(p, s)); if (!v.length) v.push({ preco: +s.preco, dur: s.duracao_min }); const pa = Math.min(...v.map(x => x.preco)), pb = Math.max(...v.map(x => x.preco)), da = Math.min(...v.map(x => x.dur)), db_ = Math.max(...v.map(x => x.dur)); return { pa, pb, da, db: db_ }; };
+const infoSrv = s => { const sel = P.pro !== 'any' ? proPub(P.pro) : null; if (sel) { const x = ppub(sel, s); return `${durTxt(x.dur)} · ${precoTxt(x.preco)}`; } const f = faixaPub(s); return `${f.da === f.db ? durTxt(f.da) : durTxt(f.da) + ' a ' + durTxt(f.db)} · ${f.pa === f.pb ? precoTxt(f.pa) : 'a partir de ' + brl(f.pa)}`; };
 const avPub = (x, cls = '') => x?.foto ? `<img class="av ${cls}" src="${esc(x.foto)}" alt="">` : `<span class="av mono ${cls}" aria-hidden="true">${esc((x?.nome || '?').charAt(0).toUpperCase())}</span>`;
-const P = { fixo: false, slug: null, neg: null, servicos: [], pros: [], srv: null, pro: 'any', data: null, hora: null, slots: [], carregandoSlots: false, ok: null, erro: null };
+const P = { fixo: false, proOk: false, slug: null, neg: null, servicos: [], pros: [], srv: null, pro: 'any', data: null, hora: null, slots: [], carregandoSlots: false, ok: null, erro: null };
 async function pubIniciar(slug) {
   P.slug = slug;
   const { data, error } = await db.rpc('pagina_publica', { p_slug: slug });
@@ -741,22 +762,32 @@ function renderPub() {
   const g = SEG[P.neg.tipo] || SEG.outros;
   const headH = `<div class="ph">${P.neg.logo ? `<img class="ph-logo" src="${esc(P.neg.logo)}" alt="">` : ''}<h1>${esc(P.neg.nome)}</h1><p>${g.nome} · atendimento das ${P.neg.abre.slice(0, 5)} às ${P.neg.fecha.slice(0, 5)}</p></div>`;
   if (P.ok) {
-    el.innerHTML = headH + `<h2>Horário confirmado</h2><p style="font-size:18px">${esc(P.ok.servico)} com ${esc(P.ok.profissional)}<br><b>${DOW[parse(P.ok.data).getDay()]}, ${dBR(P.ok.data)} às ${P.ok.hora}</b></p>${digits(P.neg.whatsapp).length >= 10 ? `<a class="btn p" style="width:100%;margin-bottom:10px" target="_blank" rel="noopener" href="${wa(P.neg.whatsapp, `Olá! Acabei de agendar ${P.ok.servico} com ${P.ok.profissional} para ${DOW[parse(P.ok.data).getDay()].toLowerCase()}, ${dBR(P.ok.data)} às ${P.ok.hora}. Meu nome é ${P.ok.nome}.`)}">Confirmar pelo WhatsApp</a>` : ''}<p class="mut">Guarde esta mensagem. Se precisar remarcar, fale com o estabelecimento.</p><button class="btn" data-act="pubnovo">Agendar outro horário</button>`; return;
+    el.innerHTML = headH + `<h2>Horário confirmado</h2><p style="font-size:18px">${esc(P.ok.servico)} com ${esc(P.ok.profissional)}<br><b>${DOW[parse(P.ok.data).getDay()]}, ${dBR(P.ok.data)} às ${P.ok.hora}</b>${P.ok.valor != null ? `<br><span class="mut" style="font-size:16px">Valor: ${precoTxt(P.ok.valor)}</span>` : ''}</p>${digits(P.neg.whatsapp).length >= 10 ? `<a class="btn p" style="width:100%;margin-bottom:10px" target="_blank" rel="noopener" href="${wa(P.neg.whatsapp, `Olá! Acabei de agendar ${P.ok.servico} com ${P.ok.profissional} para ${DOW[parse(P.ok.data).getDay()].toLowerCase()}, ${dBR(P.ok.data)} às ${P.ok.hora}. Meu nome é ${P.ok.nome}.`)}">Confirmar pelo WhatsApp</a>` : ''}<p class="mut">Guarde esta mensagem. Se precisar remarcar, fale com o estabelecimento.</p><button class="btn" data-act="pubnovo">Agendar outro horário</button>`; return;
   }
   const fx = P.fixo ? proPub(P.pro) : null;
-  const servs = fx ? P.servicos.filter(x => !fx.servicos?.length || fx.servicos.includes(x.id)) : P.servicos;
+  // "profissional primeiro": o cliente escolhe com quem e vê só os serviços e preços dessa pessoa
+  const proPrim = !fx && P.neg.agendar_por === 'profissional' && P.pros.length > 1;
+  const sel = P.pro !== 'any' ? proPub(P.pro) : null;
+  const servs = (fx || (proPrim && sel)) ? P.servicos.filter(x => !(fx || sel).servicos?.length || (fx || sel).servicos.includes(x.id)) : P.servicos.filter(x => prosDo(x.id).length);
   const s = servs.find(x => x.id === P.srv);
   const aptos = s ? prosDo(s.id) : [];
+  let n = 0; const tit = t => `<h3>${++n}. ${t}</h3>`;
+  const optPro = (p, comPreco) => `<button class="opt optpro ${P.pro === p.id ? 'on' : ''}" data-act="ppro" data-id="${p.id}">${avPub(p)}<span><b>${esc(p.nome)}</b>${comPreco && s ? `<small>${durTxt(ppub(p, s).dur)} · ${precoTxt(ppub(p, s).preco)}</small>` : ''}${p.apresentacao ? `<small>${esc(p.apresentacao)}</small>` : ''}</span></button>`;
+  const optQualquer = `<button class="opt ${P.pro === 'any' && (P.proOk || !proPrim) ? 'on' : ''}" data-act="ppro" data-id="any"><b>Qualquer profissional</b><small>primeiro horário livre</small></button>`;
+  const blocoSrv = () => tit('Escolha o serviço') + (servs.length ? `<div class="opts">${servs.map(x => `<button class="opt ${P.srv === x.id ? 'on' : ''}" data-act="psrv" data-id="${x.id}"><b>${esc(x.nome)}</b><small>${infoSrv(x)}</small></button>`).join('')}</div>` : '<p class="mut">Nenhum serviço disponível.</p>');
+  const blocoPro = () => proPrim ? tit('Com quem?') + `<div class="opts">${optQualquer}${P.pros.map(p => optPro(p, false)).join('')}</div>`
+    : s && !fx ? tit('Com quem?') + `<div class="opts">${aptos.length > 1 ? optQualquer : ''}${aptos.map(p => optPro(p, true)).join('')}</div>` : '';
+  const fs = s ? faixaPub(s) : null;
+  const resumo = !s ? '' : sel ? `<p class="mut">${esc(s.nome)} com ${esc(sel.nome)}: <b>${precoTxt(ppub(sel, s).preco)}</b> · ${durTxt(ppub(sel, s).dur)}</p>` : fs.pa !== fs.pb ? `<p class="mut">O valor depende de quem atender: de ${brl(fs.pa)} a ${brl(fs.pb)}.</p>` : '';
   const diasPro = P.pro !== 'any' ? (proPub(P.pro)?.dias || P.neg.dias_atendimento) : [...new Set(aptos.flatMap(x => x.dias || P.neg.dias_atendimento))];
   const dias = Array.from({ length: 28 }, (_, i) => addD(today(), i)).filter(d => diasPro.includes(parse(d).getDay())).slice(0, 14);
   const cartaoPro = x => `<div class="pcard">${avPub(x, 'g')}<div><b>${esc(x.nome)}</b>${x.apresentacao ? `<small>${esc(x.apresentacao)}</small>` : ''}</div></div>`;
   el.innerHTML = headH + `
   ${fx ? `<div class="fixo">${cartaoPro(fx)}<button class="btn s" data-act="psoltar">Ver outros profissionais</button></div>` : ''}
-  <h3>1. Escolha o serviço</h3><div class="opts">${servs.map(x => `<button class="opt ${P.srv === x.id ? 'on' : ''}" data-act="psrv" data-id="${x.id}"><b>${esc(x.nome)}</b><small>${x.duracao_min} min · ${+x.preco ? brl(x.preco) : 'Sem custo'}</small></button>`).join('')}</div>
-  ${s && !fx ? `<h3>2. Com quem?</h3><div class="opts">${aptos.length > 1 ? `<button class="opt ${P.pro === 'any' ? 'on' : ''}" data-act="ppro" data-id="any"><b>Qualquer profissional</b><small>primeiro horário livre</small></button>` : ''}${aptos.map(p => `<button class="opt optpro ${P.pro === p.id ? 'on' : ''}" data-act="ppro" data-id="${p.id}">${avPub(p)}<span><b>${esc(p.nome)}</b>${p.apresentacao ? `<small>${esc(p.apresentacao)}</small>` : ''}</span></button>`).join('')}</div>` : ''}
-  ${s ? `<h3>${fx ? 2 : 3}. Escolha o dia</h3>${dias.length ? `<div class="days">${dias.map(d => `<button class="opt ${P.data === d ? 'on' : ''}" data-act="pdata" data-id="${d}"><small>${DOW[parse(d).getDay()]}</small><b>${dBR(d)}</b></button>`).join('')}</div>` : '<p class="mut">Nenhum dia disponível nas próximas semanas.</p>'}` : ''}
-  ${s && P.data ? `<h3>${fx ? 3 : 4}. Horários livres</h3>${P.carregandoSlots ? '<p class="mut">Buscando horários…</p>' : P.slots.length ? `<div class="slots">${P.slots.map(h => `<button class="opt ${P.hora === h ? 'on' : ''}" data-act="phora" data-id="${h}">${h}</button>`).join('')}</div>` : '<p class="mut">Sem horários livres neste dia. Escolha outro.</p>'}` : ''}
-  ${P.hora ? `<h3>${fx ? 4 : 5}. Seus dados</h3><form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div>
+  ${proPrim ? blocoPro() + (P.proOk ? blocoSrv() : '') : blocoSrv() + blocoPro()}
+  ${s ? `${tit('Escolha o dia')}${dias.length ? `<div class="days">${dias.map(d => `<button class="opt ${P.data === d ? 'on' : ''}" data-act="pdata" data-id="${d}"><small>${DOW[parse(d).getDay()]}</small><b>${dBR(d)}</b></button>`).join('')}</div>` : '<p class="mut">Nenhum dia disponível nas próximas semanas.</p>'}` : ''}
+  ${s && P.data ? `${tit('Horários livres')}${P.carregandoSlots ? '<p class="mut">Buscando horários…</p>' : P.slots.length ? `<div class="slots">${P.slots.map(h => `<button class="opt ${P.hora === h ? 'on' : ''}" data-act="phora" data-id="${h}">${h}</button>`).join('')}</div>` : '<p class="mut">Sem horários livres neste dia. Escolha outro.</p>'}` : ''}
+  ${P.hora ? `${tit('Seus dados')}${resumo}<form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div>
   <label class="chk" style="margin-top:14px"><input type="checkbox" name="aceite"> <span>Quero receber pelo WhatsApp avisos de retorno e promoções de ${esc(P.neg.nome)}. Posso cancelar quando quiser respondendo SAIR.</span></label>
   <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima. <a href="privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
 }
@@ -819,12 +850,13 @@ function mAg(id) {
   modal(`<h2>${a ? 'Reagendar' : 'Novo agendamento'}</h2><form data-form="ag" data-id="${a?.id || ''}">
   <label for="a-cli">${seg().cli}</label><select id="a-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()}</option>${S.clientes.map(c => `<option value="${c.id}" ${c.id === d.cli ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
   <div id="a-novo" ${d.cli ? 'hidden' : ''} class="grid2"><div><label for="a-nn">Nome</label><input id="a-nn" name="nn"></div><div><label for="a-nt">WhatsApp</label><input id="a-nt" name="nt" inputmode="tel"></div></div>
-  <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)} (${s.dur} min)</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
-  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div></div>${foot()}</form>`);
+  <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
+  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div></div><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
   fillHoras(a?.hora, a?.id);
 }
 function fillHoras(keep, ign) {
-  const f = $('#mbox form'); if (!f) return; const s = byId('servicos', f.srv.value); const l = fazServico(f.pro.value, f.srv.value) ? slots(f.data.value, f.pro.value, s?.dur || 30, ign) : [];
+  const f = $('#mbox form'); if (!f) return; const l = fazServico(f.pro.value, f.srv.value) ? slots(f.data.value, f.pro.value, durSrv(f.pro.value, f.srv.value), ign) : [];
+  const inf = $('#a-info'); if (inf) inf.textContent = fazServico(f.pro.value, f.srv.value) ? `Com ${byId('equipe', f.pro.value)?.nome.split(' ')[0]}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min` : '';
   if (keep && !l.includes(keep)) l.unshift(keep);
   const motivo = !fazServico(f.pro.value, f.srv.value) ? 'Este profissional não faz este serviço' : !trabalha(f.pro.value, f.data.value) ? 'Folga do profissional neste dia' : 'Sem horários livres';
   f.hora.innerHTML = l.length ? l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`;
@@ -842,15 +874,16 @@ function mCli(id) {
   ${foot(id && gestor() ? 'delcli' : '')}</form>`);
   if (id && S.biz.fid.ativa) preencherFid(c);
 }
-const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0, ret: null }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div><label for="s-ret">Volta em quantos dias? <span class="mut" style="font-weight:400">(opcional)</span></label><input id="s-ret" type="number" min="1" max="365" name="ret" inputmode="numeric" placeholder="Ex.: 21" value="${s.ret || ''}"><p class="mut" style="font-size:13px;margin:4px 0 0">Para serviços que precisam ser refeitos, como manutenção do gel ou corte. O ${seg().cli.toLowerCase()} aparece em Lembretes &gt; Hora de voltar quando o prazo chegar. Deixe vazio se não precisa.</p>${foot(id ? 'delsrv' : '')}</form>`); };
+const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0, ret: null }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div><label for="s-ret">Volta em quantos dias? <span class="mut" style="font-weight:400">(opcional)</span></label><input id="s-ret" type="number" min="1" max="365" name="ret" inputmode="numeric" placeholder="Ex.: 21" value="${s.ret || ''}"><p class="mut" style="font-size:13px;margin:4px 0 0">Para serviços que precisam ser refeitos, como manutenção do gel ou corte. O ${seg().cli.toLowerCase()} aparece em Lembretes &gt; Hora de voltar quando o prazo chegar. Deixe vazio se não precisa.</p>${gestor() && S.equipe.length ? `<h3 style="margin-top:18px">Quem faz e quanto cobra</h3><p class="mut" style="font-size:13px;margin:0 0 6px">Deixe preço ou tempo vazio para usar o do serviço.</p><input type="hidden" name="pxp" value="1"><div class="pxp"><div class="pxp-r pxp-h" aria-hidden="true"><span>Profissional</span><span>Preço (R$)</span><span>Tempo (min)</span></div>${S.equipe.map(p => { const aj = id ? ajPro(p.id, id) : {}, faz = id ? fazServico(p.id, id) : !p.servs.length; return `<div class="pxp-r"><label class="chk" style="margin:0"><input type="checkbox" name="fz_${p.id}" ${faz ? 'checked' : ''}> <span>${esc(p.nome)}${p.defP ? ' <small class="mut">· define os próprios preços</small>' : ''}</span></label><input name="pp_${p.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="igual" value="${aj.preco ?? ''}" aria-label="Preço de ${esc(p.nome)} em reais"><input name="pd_${p.id}" type="number" min="5" max="720" step="5" inputmode="numeric" placeholder="igual" value="${aj.dur ?? ''}" aria-label="Tempo de ${esc(p.nome)} em minutos"></div>`; }).join('')}</div>` : ''}${foot(id ? 'delsrv' : '')}</form>`); };
 function mPro(id) {
-  const p = id ? byId('equipe', id) : { nome: '', com: 40, foto: '', apres: '', whats: '', dias: null, abre: '', fecha: '', servs: [] }, h = id ? horaPro(id) : { abre: S.biz.abre, fecha: S.biz.fecha, dias: S.biz.dias };
+  const p = id ? byId('equipe', id) : { nome: '', com: 40, foto: '', apres: '', whats: '', dias: null, abre: '', fecha: '', servs: [], precos: {}, defP: false }, h = id ? horaPro(id) : { abre: S.biz.abre, fecha: S.biz.fecha, dias: S.biz.dias };
   modal(`<h2>${id ? 'Perfil de ' + esc(p.nome.split(' ')[0]) : 'Novo profissional'}</h2><form data-form="pro" data-id="${id || ''}">
   <div class="logo-up"><span class="logo-prev redondo" id="e-prev">${p.foto ? `<img src="${esc(p.foto)}" alt="">` : `<span class="mono" aria-hidden="true">${esc((p.nome || '?').charAt(0).toUpperCase())}</span>`}</span><div><b>Foto</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece para o cliente na hora de escolher com quem agendar.</p><div class="acts"><label class="btn s" for="e-foto">${p.foto ? 'Trocar foto' : 'Colocar foto'}<input id="e-foto" class="sr" name="foto" type="file" accept="image/png,image/jpeg,image/webp"></label>${p.foto ? '<label class="chk" style="margin:0"><input type="checkbox" name="semfoto"> <span>Tirar foto</span></label>' : ''}</div></div></div>
   <div class="grid2"><div><label for="e-nome">Nome</label><input id="e-nome" name="nome" required maxlength="60" value="${esc(p.nome)}"></div><div><label for="e-whats">WhatsApp</label><input id="e-whats" name="whats" inputmode="tel" value="${esc(p.whats)}" placeholder="11 99999-0000"></div></div>
   <label for="e-apres">Apresentação <span class="mut" style="font-weight:400">(opcional)</span></label><input id="e-apres" name="apres" maxlength="160" value="${esc(p.apres)}" placeholder="Ex.: Especialista em loiro e mechas">
   <label for="e-com">Comissão (%)</label><input id="e-com" type="number" min="0" max="100" name="com" value="${p.com}" style="max-width:160px">
-  <label>Serviços que faz</label><p class="mut" style="font-size:13px;margin:0 0 6px">Nenhum marcado = faz todos.</p><div class="chks">${S.servicos.map(sv => `<label class="chk"><input type="checkbox" name="srv_${sv.id}" ${p.servs.includes(sv.id) ? 'checked' : ''}> <span>${esc(sv.nome)}</span></label>`).join('')}</div>
+  <label>Serviços, preços e tempos</label><p class="mut" style="font-size:13px;margin:0 0 6px">Marque o que ${id ? esc(p.nome.split(' ')[0]) : 'a pessoa'} faz. Preço ou tempo vazio = o do serviço.</p>${tabPrecos(id ? p : null)}
+  <label class="chk" style="margin-top:10px"><input type="checkbox" name="defp" ${p.defP ? 'checked' : ''}> <span>Deixar ${id ? esc(p.nome.split(' ')[0]) : 'a pessoa'} mudar os próprios serviços, preços e tempos pelo app</span></label><p class="mut" style="font-size:13px;margin:4px 0 0">Bom para quem trabalha como parceiro ou parceira e define o próprio preço. Você continua vendo e podendo corrigir. Precisa ter acesso ao app.${id && ultimaMud(p) ? ' ' + ultimaMud(p) : ''}</p>
   <label>Dias de trabalho</label><div class="chks">${S.biz.dias.slice().sort().map(d => `<label class="chk"><input type="checkbox" name="dia${d}" ${h.dias.includes(d) ? 'checked' : ''}> <span>${DOW[d]}</span></label>`).join('')}</div>
   <div class="grid2" style="max-width:360px"><div><label for="e-abre">Começa</label><input id="e-abre" type="time" name="abre" value="${h.abre}"></div><div><label for="e-fecha">Termina</label><input id="e-fecha" type="time" name="fecha" value="${h.fecha}"></div></div>
   ${id && dono() && byId('equipe', id).uid !== user.id ? (() => { const c = S.convites.find(x => x.pro === id), pr = byId('equipe', id), st = !c ? (pr.uid ? 'Já entra no app.' : 'Ainda não tem login no app.') : c.aceito ? `Entra com ${esc(c.email)} como ${PAPEL[c.papel].toLowerCase()}.` : `Convite enviado para ${esc(c.email)}, aguardando a pessoa criar a conta.`; return `<label>Acesso ao app</label><p class="mut" style="font-size:13px;margin:0 0 6px">${st} Com login, a pessoa vê só a agenda e os ganhos dela.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="acesso" data-id="${id}">${!c && !pr.uid ? 'Dar acesso ao app' : 'Ver acesso'}</button></div>`; })() : ''}
@@ -894,7 +927,7 @@ function mComanda(id, manter) {
   if (!fechada && !c.editouPag && c.pags.length === 1) c.pags[0].valor = T.falta ? String(T.falta) : '';
   const tipoIt = { servico: 'Serviço', produto: 'Produto', outro: 'Avulso' };
   const linhas = c.itens.map((it, i) => `<div class="row"><div class="g"><b>${esc(it.nome)}</b><small>${tipoIt[it.tipo] || 'Avulso'} · ${brl(it.valor)} cada</small></div>${fechada ? `<span>${it.qtd || 1}×</span>` : `<input name="q${i}" type="number" min="1" step="1" value="${it.qtd || 1}" aria-label="Quantidade de ${esc(it.nome)}" style="width:70px">`}<b style="white-space:nowrap">${brl((+it.valor || 0) * (it.qtd || 1))}</b>${fechada ? '' : `<button type="button" class="btn s" data-act="cmddel" data-id="${i}" aria-label="Tirar ${esc(it.nome)}">Tirar</button>`}</div>`).join('');
-  const opcoes = `<optgroup label="Serviços">${S.servicos.map(x => `<option value="s:${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</optgroup>${S.produtos.length ? `<optgroup label="Produtos">${S.produtos.map(x => `<option value="p:${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</optgroup>` : ''}<option value="outro">Outro (digitar nome e valor)</option>`;
+  const opcoes = `<optgroup label="Serviços">${S.servicos.map(x => `<option value="s:${x.id}">${esc(x.nome)} · ${brl(precoDe(a.pro, x.id))}</option>`).join('')}</optgroup>${S.produtos.length ? `<optgroup label="Produtos">${S.produtos.map(x => `<option value="p:${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</optgroup>` : ''}<option value="outro">Outro (digitar nome e valor)</option>`;
   const pagFeitos = (a.pags || []).length ? `<h3 style="margin-top:16px">Pagamentos recebidos</h3>${a.pags.map(x => `<div class="row"><div class="g"><b>${FORMAS[x.forma] || 'Outro'}</b><small>${x.em ? dBR(local(x.em).data) + ' às ' + local(x.em).hora : ''}</small></div><b>${brl(x.valor)}</b></div>`).join('')}` : '';
   const pagNovos = fechada ? '' : `<h3 style="margin-top:16px">Receber agora</h3>${c.pags.map((x, i) => `<div class="grid2"><div><label for="pf${i}">Forma de pagamento</label><select id="pf${i}" name="pf${i}">${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === x.forma ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div><label for="pv${i}">Valor recebido (R$)</label><input id="pv${i}" name="pv${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(x.valor)}"></div></div>`).join('')}
     <div class="acts" style="justify-content:flex-start">${c.pags.length < 4 ? '<button type="button" class="btn s" data-act="cmdpag">Dividir em outra forma</button>' : ''}${c.pags.length > 1 ? '<button type="button" class="btn s" data-act="cmdpagmenos">Tirar a última forma</button>' : ''}</div>
@@ -922,7 +955,7 @@ function mBalcao() {
   modal(`<h2>Nova comanda</h2><p class="mut" style="margin-top:-6px">Para quem chegou sem horário marcado. A comanda abre agora e fica em aberto até receber.</p><form data-form="balcao">
   <label for="b-cli">${seg().cli}</label><select id="b-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()} (ou sem cadastro)</option>${S.clientes.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
   <div id="b-novo" class="grid2"><div><label for="b-nn">Nome <span class="mut" style="font-weight:400">(opcional)</span></label><input id="b-nn" name="nn" placeholder="Deixe vazio para cliente sem cadastro"></div><div><label for="b-nt">WhatsApp <span class="mut" style="font-weight:400">(opcional)</span></label><input id="b-nt" name="nt" inputmode="tel"></div></div>
-  <div class="grid2"><div><label for="b-srv">Serviço</label><select id="b-srv" name="srv">${S.servicos.map(x => `<option value="${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</select></div><div><label for="b-pro">Profissional</label><select id="b-pro" name="pro">${S.equipe.map(x => `<option value="${x.id}" ${x.id === pro ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>
+  <div class="grid2"><div><label for="b-srv">Serviço</label><select id="b-srv" name="srv">${S.servicos.map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></div><div><label for="b-pro">Profissional</label><select id="b-pro" name="pro">${S.equipe.map(x => `<option value="${x.id}" ${x.id === pro ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>
   <div><label for="b-hora">Começou às</label><input id="b-hora" name="hora" type="time" value="${hm(Math.max(0, agora))}" required></div></div>
   <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Abrir comanda</button></div></form>`);
 }
@@ -982,7 +1015,7 @@ const A = {
   cmdadd() {
     cmdLer(); const sel = $('#cmd-sel')?.value, c = ui.cmd; if (!sel || !c) return;
     if (sel === 'outro') { const nome = ($('#cmd-on')?.value || '').trim(), v = r2(String($('#cmd-ov')?.value || '').replace(',', '.')); if (!nome) { toast('Digite o nome do item'); $('#cmd-on')?.focus(); return; } c.itens.push({ tipo: 'outro', nome: nome.slice(0, 60), valor: Math.max(0, v), qtd: 1 }); }
-    else { const [t, id] = sel.split(':'), x = t === 's' ? byId('servicos', id) : S.produtos.find(y => y.id === id); if (!x) return; const ja = c.itens.find(i => i.ref === id && i.tipo === (t === 's' ? 'servico' : 'produto')); if (ja) ja.qtd = (ja.qtd || 1) + 1; else c.itens.push({ tipo: t === 's' ? 'servico' : 'produto', ref: id, nome: x.nome, valor: x.preco, qtd: 1 }); }
+    else { const [t, id] = sel.split(':'), x = t === 's' ? byId('servicos', id) : S.produtos.find(y => y.id === id); if (!x) return; const ja = c.itens.find(i => i.ref === id && i.tipo === (t === 's' ? 'servico' : 'produto')); if (ja) ja.qtd = (ja.qtd || 1) + 1; else c.itens.push({ tipo: t === 's' ? 'servico' : 'produto', ref: id, nome: x.nome, valor: t === 's' ? precoDe(byId('ags', c.id)?.pro, id) : x.preco, qtd: 1 }); }
     mComanda(c.id, true);
   },
   cmddel(i) { cmdLer(); ui.cmd.itens.splice(+i, 1); mComanda(ui.cmd.id, true); },
@@ -1071,11 +1104,11 @@ const A = {
     msg.textContent = error ? erroMsg(error) : 'Enviamos um link para redefinir sua senha.';
   },
   psrv(id) { P.srv = id; P.hora = null; P.slots = []; const ap = prosDo(id); if (P.pro !== 'any' && !ap.some(x => x.id === P.pro)) P.pro = ap.length === 1 ? ap[0].id : 'any'; else if (P.pro === 'any' && ap.length === 1) P.pro = ap[0].id; pubAjustaDia(); if (P.data) pubSlots(); else renderPub(); },
-  ppro(id) { P.pro = id; pubAjustaDia(); if (P.data) pubSlots(); else renderPub(); },
+  ppro(id) { P.pro = id; P.proOk = true; const x = proPub(id); if (P.srv && x && x.servicos?.length && !x.servicos.includes(P.srv)) { P.srv = null; P.hora = null; P.slots = []; } pubAjustaDia(); if (P.data && P.srv) pubSlots(); else renderPub(); },
   psoltar() { P.fixo = false; P.pro = 'any'; history.replaceState(null, '', location.pathname + '?agendar=' + encodeURIComponent(P.slug)); if (P.srv && !prosDo(P.srv).length) P.srv = null; pubAjustaDia(); if (P.data && P.srv) pubSlots(); else renderPub(); },
   pdata(d) { P.data = d; pubSlots(); },
   phora(h) { P.hora = h; renderPub(); $('#p-nome')?.focus(); },
-  pubnovo() { Object.assign(P, { srv: null, pro: P.fixo ? P.pro : 'any', data: null, hora: null, slots: [], ok: null }); renderPub(); scrollTo(0, 0); }
+  pubnovo() { Object.assign(P, { srv: null, proOk: false, pro: P.fixo ? P.pro : 'any', data: null, hora: null, slots: [], ok: null }); renderPub(); scrollTo(0, 0); }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const f = A[b.dataset.act]; if (!f) return;
@@ -1156,8 +1189,8 @@ const F = {
       if (nome) { cli = uuid(); if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome, telefone: digits(v.nt) || null }))) return; }
       else { const av = S.clientes.find(c => c.nome === 'Cliente sem cadastro'); cli = av?.id; if (!cli) { cli = uuid(); if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: 'Cliente sem cadastro' }))) return; } }
     }
-    const id = uuid(), inicio = toISO(today(), v.hora), fim = new Date(new Date(inicio).getTime() + s.dur * 60000).toISOString();
-    if (!await q(db.from('agendamentos').insert({ id, negocio_id: S.biz.id, cliente_id: cli, servico_id: s.id, profissional_id: v.pro, inicio, fim, status: 'concluido', pago: false, origem: 'balcao', valor: s.preco }))) return;
+    const id = uuid(), inicio = toISO(today(), v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, s.id) * 60000).toISOString();
+    if (!await q(db.from('agendamentos').insert({ id, negocio_id: S.biz.id, cliente_id: cli, servico_id: s.id, profissional_id: v.pro, inicio, fim, status: 'concluido', pago: false, origem: 'balcao', valor: precoDe(v.pro, s.id) }))) return;
     close(); await recarregar(); mComanda(id); toast('Comanda aberta');
   },
   async prod(v, id) {
@@ -1173,13 +1206,14 @@ const F = {
       if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: v.nn.trim(), telefone: digits(v.nt) || null }))) return;
     }
     if (!v.hora) { toast('Escolha um horário livre'); return; }
-    const s = byId('servicos', v.srv), inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + s.dur * 60000).toISOString();
+    const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, v.srv) * 60000).toISOString(), preco = precoDe(v.pro, v.srv);
     const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado' };
     const old = id ? byId('ags', id) : null, mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
+    if (old && (old.srv !== v.srv || old.pro !== v.pro)) campos.valor = preco;   // troca de serviço ou de profissional: vale o preço de quem atende
     if (id && mudou) Object.assign(campos, { lembrete_em: null, confirmado_em: null });
     const novoId = id || uuid();
     const ok = id ? await q(db.from('agendamentos').update(campos).eq('id', id))
-      : await q(db.from('agendamentos').insert({ ...campos, id: novoId, negocio_id: S.biz.id, valor: s.preco }));
+      : await q(db.from('agendamentos').insert({ ...campos, id: novoId, negocio_id: S.biz.id, valor: preco }));
     if (!ok) return;
     close(); ui.dia = v.data; toast(id ? 'Horário reagendado' : 'Agendamento criado'); await recarregar();
     // oferece mandar a confirmação logo em seguida
@@ -1196,16 +1230,33 @@ const F = {
   },
   async srv(v, id) {
     const d = { nome: v.nome.trim(), duracao_min: Math.max(5, +v.dur || 30), preco: +v.preco || 0, retorno_dias: +v.ret ? Math.min(365, Math.max(1, Math.round(+v.ret))) : null };
-    const ok = id ? await q(db.from('servicos').update(d).eq('id', id)) : await q(db.from('servicos').insert({ ...d, negocio_id: S.biz.id }));
-    if (ok) { close(); await recarregar(); }
+    const sid = id || uuid(), todos = S.servicos.map(x => x.id).filter(x => x !== sid);
+    // quem faz e quanto cobra: calcula antes de salvar para não deixar ninguém sem serviço
+    const mud = [];
+    if (v.pxp) for (const p of S.equipe) {
+      const faz = !!v['fz_' + p.id];
+      let servs = p.servs.length ? p.servs.filter(x => x !== sid) : (faz ? [] : todos);
+      if (faz && p.servs.length) servs.push(sid);
+      if (servs.length && servs.length === todos.length + 1) servs = [];
+      if (!faz && !servs.length) { toast(`${p.nome} ficaria sem nenhum serviço. Deixe este marcado ou marque outro no perfil.`); return; }
+      const precos = { ...p.precos }; delete precos[sid];
+      const x = lerAj(v['pp_' + p.id], v['pd_' + p.id]); if (faz && Object.keys(x).length) precos[sid] = x;
+      if (JSON.stringify(servs) !== JSON.stringify(p.servs) || JSON.stringify(precos) !== JSON.stringify(p.precos)) mud.push([p.id, { servicos: servs, precos }]);
+    }
+    const ok = id ? await q(db.from('servicos').update(d).eq('id', id)) : await q(db.from('servicos').insert({ ...d, id: sid, negocio_id: S.biz.id }));
+    if (!ok) return;
+    for (const [pid, m] of mud) if (!await q(db.from('profissionais').update(m).eq('id', pid))) break;
+    close(); await recarregar();
   },
   async pro(v, id) {
     const dias = S.biz.dias.filter(d => v['dia' + d]);
     if (!dias.length) { toast('Marque pelo menos um dia de trabalho'); return; }
     if (!v.abre || !v.fecha || tm(v.fecha) <= tm(v.abre)) { toast('O horário de término deve ser depois do início'); return; }
     const igualDias = dias.length === S.biz.dias.length, igualHora = v.abre === S.biz.abre && v.fecha === S.biz.fecha;
+    const sel = S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id);
+    if (S.servicos.length && !sel.length) { toast('Marque pelo menos um serviço'); return; }
     const d = { nome: v.nome.trim(), comissao: Math.min(100, Math.max(0, +v.com || 0)), apresentacao: (v.apres || '').trim().slice(0, 160), whatsapp: digits(v.whats) || null,
-      servicos: S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id), dias: igualDias ? null : dias, abre: igualHora ? null : v.abre, fecha: igualHora ? null : v.fecha };
+      servicos: sel.length === S.servicos.length ? [] : sel, precos: lerPrecos(v, sel), define_precos: !!v.defp, dias: igualDias ? null : dias, abre: igualHora ? null : v.abre, fecha: igualHora ? null : v.fecha };
     if (v.semfoto) d.foto_url = null;
     const pid = id || uuid(), antiga = id ? byId('equipe', id)?.foto : '';
     const ok = id ? await q(db.from('profissionais').update(d).eq('id', id)) : await q(db.from('profissionais').insert({ ...d, id: pid, negocio_id: S.biz.id }));
@@ -1214,6 +1265,12 @@ const F = {
     else if (v.semfoto && caminhoLogo(antiga)) db.storage.from('logos').remove([caminhoLogo(antiga)]);
     close(); toast(id ? 'Perfil salvo' : 'Profissional cadastrado'); await recarregar();
     if (!id && dono()) modal(`<h2>Dar acesso ao app?</h2><p>Com login próprio, ${esc(d.nome.split(' ')[0])} vê a própria agenda e os próprios ganhos no celular. O financeiro do negócio continua só com você.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><button class="btn p" data-act="acesso" data-id="${pid}">Dar acesso</button></div>`);
+  },
+  async meusprecos(v) {
+    const sel = S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id);
+    if (!sel.length) { toast('Marque pelo menos um serviço'); return; }
+    if (!await q(db.rpc('atualizar_meus_precos', { p_negocio: S.biz.id, p_servicos: sel, p_precos: lerPrecos(v, sel) }))) return;
+    toast('Serviços e preços salvos'); await recarregar();
   },
   async meuperfil(v) {
     const eu = byId('equipe', S.meuPro); if (!eu) return;
@@ -1238,8 +1295,8 @@ const F = {
     if (tm(v.fecha) <= tm(v.abre)) { toast('O horário de fechamento deve ser depois da abertura'); return; }
     const dias = DOW.map((_, i) => i).filter(i => v['dia' + i]);
     if (!dias.length) { toast('Escolha pelo menos um dia de atendimento'); return; }
-    if (await q(db.from('negocios').update({ nome: v.nome.trim(), tipo: v.tipo, whatsapp: digits(v.whats), abre: v.abre, fecha: v.fecha, dias_atendimento: dias }).eq('id', S.biz.id))) {
-      Object.assign(S.biz, { nome: v.nome.trim(), tipo: v.tipo, whats: digits(v.whats), abre: v.abre, fecha: v.fecha, dias }); aplicarMarca(S.biz.nome, S.biz.logo, '#painel'); toast('Dados salvos'); render();
+    if (await q(db.from('negocios').update({ nome: v.nome.trim(), tipo: v.tipo, whatsapp: digits(v.whats), abre: v.abre, fecha: v.fecha, dias_atendimento: dias, agendar_por: v.agpor === 'profissional' ? 'profissional' : 'servico' }).eq('id', S.biz.id))) {
+      Object.assign(S.biz, { nome: v.nome.trim(), tipo: v.tipo, whats: digits(v.whats), abre: v.abre, fecha: v.fecha, dias, agendarPor: v.agpor === 'profissional' ? 'profissional' : 'servico' }); aplicarMarca(S.biz.nome, S.biz.logo, '#painel'); toast('Dados salvos'); render();
     }
   },
   async fid(v) {
@@ -1260,7 +1317,7 @@ const F = {
     const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Confirmando…';
     const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro, p_aceite: !!v.aceite });
     if (error) { toast(erroMsg(error)); btn.disabled = false; await pubSlots(); return; }
-    P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, data: P.data, hora: P.hora, nome: v.nome.trim() };
+    P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, valor: data.valor ?? null, data: P.data, hora: P.hora, nome: v.nome.trim() };
     renderPub(); scrollTo(0, 0);
   }
 };
