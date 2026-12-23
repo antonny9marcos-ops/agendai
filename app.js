@@ -98,7 +98,26 @@ const saldo = a => Math.max(0, r2(val(a) + (+a.gorj || 0) - pagoV(a)));
 const aberta = a => a.status === 'concluido' && !a.pago;
 const wa = (tel, msg) => { let d = digits(tel); if (d.length <= 11) d = '55' + d; return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`; };
 const linkPublico = () => `${location.origin}${location.pathname}?agendar=${encodeURIComponent(S.biz.slug)}`;
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 3000); }
+// Aviso no rodapé: o de sucesso some sozinho; o de erro e o de "Desfazer" ficam até a pessoa fechar
+function toast(t, op = {}) {
+  const e = $('#toast'), fixo = op.erro || op.desfazer; clearTimeout(toast.t); toast.desfazer = op.desfazer || null;
+  e.innerHTML = `<span>${esc(t)}</span>${op.desfazer ? '<button type="button" class="tbtn" data-act="desfazer">Desfazer</button>' : ''}${fixo ? '<button type="button" class="tbtn x" data-act="fechatoast" aria-label="Fechar aviso">✕</button>' : ''}`;
+  e.className = 'on' + (op.erro ? ' erro' : '');
+  if (!fixo) toast.t = setTimeout(fechaToast, 4000);
+}
+function fechaToast() { const e = $('#toast'); e.className = ''; toast.desfazer = null; setTimeout(() => { if (!e.className) e.innerHTML = ''; }, 250); }
+// Erro: aparece dentro do formulário, junto do campo quando dá; fora de formulário vira aviso que fica até ser fechado
+function falha(t, campo) {
+  const f = falha.form && document.contains(falha.form) ? falha.form : null;
+  if (!f) { toast(t, { erro: true }); return; }
+  let p = f.querySelector('.ferr');
+  if (!p) { p = document.createElement('p'); p.className = 'ferr'; p.id = 'ferr-' + (f.dataset.form || 'f'); p.setAttribute('role', 'alert'); const acts = [...f.querySelectorAll('.acts')].pop(); acts ? acts.before(p) : f.append(p); }
+  p.textContent = t;
+  limpaFalha(f, true);
+  const c = campo && f.querySelector(campo);
+  if (c) { c.setAttribute('aria-invalid', 'true'); c.setAttribute('aria-describedby', p.id); c.focus(); }
+}
+function limpaFalha(f, ficaTexto) { f.querySelectorAll('[aria-invalid]').forEach(x => { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); }); if (!ficaTexto) f.querySelector('.ferr')?.remove(); }
 
 /* ================= marca do negócio: logo, ícone e manifesto ================= */
 // transforma a imagem enviada num ícone quadrado de 512px (o mesmo arquivo serve para o app e para o celular)
@@ -193,7 +212,7 @@ function aplicarMarca(nome, logo, inicio) {
 
 const SENHA_MIN = 8;   // igual ao "Minimum password length" do Supabase (Authentication > Sign In / Providers > Email)
 function erroMsg(e) {
-  if (!e) return 'Algo deu errado';
+  if (!e) return ERRO_GERAL;
   if (e.code === '23P01') return 'Esse profissional já tem um atendimento nesse horário';
   if (e.code === '23505' && /convites/.test(e.message + (e.details || ''))) return 'Este profissional já tem um convite';
   if (e.code === '23505') return 'Já existe um cadastro com esses dados (ex.: mesmo telefone)';
@@ -205,13 +224,15 @@ function erroMsg(e) {
   if (/Password should be|password.*(short|at least|weak)/i.test(m)) return `A senha precisa ter pelo menos ${SENHA_MIN} caracteres`;
   if (/should be different|same.*password/i.test(m)) return 'A senha nova precisa ser diferente da antiga';
   if (/reauthenticat/i.test(m)) return 'Por segurança, saia da conta, entre de novo e depois troque a senha';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor';
-  return m;
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
+  // mensagens das nossas funções do banco já vêm em português; o resto vira um texto claro
+  return /[à-úÀ-Ú]|\b(não|você|horário|já|limite|escolha|informe|tente|plano|agendamentos?|telefone|negócio)\b/i.test(m) ? m : ERRO_GERAL;
 }
+const ERRO_GERAL = 'Não foi possível concluir. Confira a internet e tente de novo.';
 // Executa uma operação no banco; em caso de erro mostra aviso e devolve null
 async function q(p) {
   const { data, error } = await p;
-  if (error) { toast(erroMsg(error)); console.error(error); return null; }
+  if (error) { falha(erroMsg(error)); console.error(error); return null; }
   return data ?? true;
 }
 // Busca todas as linhas (passa do limite de 1000 por requisição)
@@ -269,7 +290,7 @@ async function carregarTudo() {
   S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, lemb: a.lembrete_em, conf: a.confirmado_em }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
-async function recarregar() { try { await carregarTudo(); } catch (e) { toast(erroMsg(e)); } render(); }
+async function recarregar() { try { await carregarTudo(); } catch (e) { falha(erroMsg(e)); } render(); }
 
 /* ================= regras da agenda ================= */
 const durDe = a => a.dur || byId('servicos', a.srv)?.dur || 30;
@@ -432,9 +453,9 @@ function renderAuth(r) {
 const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
   : [['painel', 'Painel'], ['agenda', 'Minha agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['ganhos', 'Meus ganhos'], ['perfil', 'Meu perfil'], ['ajustes', 'Minha conta']];
 function renderSide(r) {
-  $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
+  $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}"${k === r ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a><div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
 }
-const head = (t, extra = '') => `<div class="vh"><h1>${t}</h1>${extra}</div>`;
+const head = (t, extra = '') => `<div class="vh"><h1 tabindex="-1">${t}</h1>${extra}</div>`;
 
 function vPainel() {
   const t = today(), m = t.slice(0, 7), f = fin(m), hj = S.ags.filter(a => a.data === t && a.status !== 'cancelado');
@@ -621,13 +642,13 @@ function vVoltar() {
 function vClientes() {
   const vip = vipIds(), qq = ui.busca.toLowerCase();
   const list = S.clientes.filter(c => !qq || c.nome.toLowerCase().includes(qq) || (digits(qq) && digits(c.tel).includes(digits(qq))));
-  return head(seg().cli + 's', `<div class="ctl"><input id="busca" type="search" placeholder="Buscar por nome ou telefone" value="${esc(ui.busca)}" style="width:260px"><button class="btn p" data-act="cli">Novo ${seg().cli.toLowerCase()}</button></div>`) +
-    `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Nome</th><th>WhatsApp</th><th>Visitas</th><th>Total gasto</th><th>Faltas</th><th>Última visita</th></tr></thead><tbody>${list.map(c => { const s = cliStats(c); return `<tr class="click" data-act="cli" data-id="${c.id}"><td><b>${esc(c.nome)}</b> ${vip.includes(c.id) ? '<span class="chip vip">Top cliente</span>' : ''}</td><td>${esc(c.tel)}</td><td>${s.vis}</td><td>${brl(s.tot)}</td><td>${s.falt}${s.pend ? ` <span class="chip falta">${brl(s.pend)} pendente</span>` : ''}</td><td>${s.ult ? dBR(s.ult) + '/' + s.ult.slice(2, 4) : '—'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">Nenhum ${seg().cli.toLowerCase()} encontrado.</td></tr>`}</tbody></table></div>`;
+  return head(seg().cli + 's', `<div class="ctl"><input id="busca" type="search" aria-label="Buscar ${seg().cli.toLowerCase()}" placeholder="Nome ou telefone" value="${esc(ui.busca)}" style="width:260px"><button class="btn p" data-act="cli">Novo ${seg().cli.toLowerCase()}</button></div>`) +
+    `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Nome</th><th>WhatsApp</th><th>Visitas</th><th>Total gasto</th><th>Faltas</th><th>Última visita</th></tr></thead><tbody>${list.map(c => { const s = cliStats(c); return `<tr class="click" data-act="cli" data-id="${c.id}"><td><button type="button" class="lnk" data-act="cli" data-id="${c.id}">${esc(c.nome)}</button> ${vip.includes(c.id) ? '<span class="chip vip">Top cliente</span>' : ''}</td><td>${esc(c.tel)}</td><td>${s.vis}</td><td>${brl(s.tot)}</td><td>${s.falt}${s.pend ? ` <span class="chip falta">${brl(s.pend)} pendente</span>` : ''}</td><td>${s.ult ? dBR(s.ult) + '/' + s.ult.slice(2, 4) : '—'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">Nenhum ${seg().cli.toLowerCase()} encontrado.</td></tr>`}</tbody></table></div>`;
 }
 function vServicos() {
-  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><b>${esc(s.nome)}</b></td><td>${faixaDur(s)}</td><td>${faixaSrv(s)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento. Quando cada profissional cobra um valor, aparece a faixa de preço; abra o serviço para ver quem faz e quanto cobra.</p>
+  return head('Serviços', `<button class="btn p" data-act="srv">Novo serviço</button>`) + `<div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Serviço</th><th>Duração</th><th>Preço</th><th>Retorno</th><th>Feitos no mês</th></tr></thead><tbody>${S.servicos.map(s => `<tr class="click" data-act="srv" data-id="${s.id}"><td><button type="button" class="lnk" data-act="srv" data-id="${s.id}">${esc(s.nome)}</button></td><td>${faixaDur(s)}</td><td>${faixaSrv(s)}</td><td>${s.ret ? `a cada ${s.ret} dias` : '—'}</td><td>${S.ags.filter(a => a.srv === s.id && a.status === 'concluido' && inMes(a.data, today().slice(0, 7))).length}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum serviço.</td></tr>'}</tbody></table></div><p class="mut">Os serviços e preços aparecem no seu link de agendamento. Quando cada profissional cobra um valor, aparece a faixa de preço; abra o serviço para ver quem faz e quanto cobra.</p>
   <h2 class="sec" style="display:flex;justify-content:space-between;align-items:center;gap:12px">Produtos <button class="btn s" data-act="prod">Novo produto</button></h2>
-  <div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Produto</th><th>Preço</th><th>Vendidos no mês</th></tr></thead><tbody>${S.produtos.map(x => `<tr class="click" data-act="prod" data-id="${x.id}"><td><b>${esc(x.nome)}</b></td><td>${brl(x.preco)}</td><td>${S.ags.filter(a => a.pago && inMes(a.data, today().slice(0, 7))).reduce((t, a) => t + (a.itens || []).filter(i => i.ref === x.id).reduce((u, i) => u + (+i.qtd || 1), 0), 0)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhum produto. Cadastre o que você vende no balcão (shampoo, esmalte, ração...) para lançar na comanda com um toque.</td></tr>'}</tbody></table></div><p class="mut">Produtos não aparecem no link de agendamento e não entram na comissão da equipe.</p>`;
+  <div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Produto</th><th>Preço</th><th>Vendidos no mês</th></tr></thead><tbody>${S.produtos.map(x => `<tr class="click" data-act="prod" data-id="${x.id}"><td><button type="button" class="lnk" data-act="prod" data-id="${x.id}">${esc(x.nome)}</button></td><td>${brl(x.preco)}</td><td>${S.ags.filter(a => a.pago && inMes(a.data, today().slice(0, 7))).reduce((t, a) => t + (a.itens || []).filter(i => i.ref === x.id).reduce((u, i) => u + (+i.qtd || 1), 0), 0)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhum produto. Cadastre o que você vende no balcão (shampoo, esmalte, ração...) para lançar na comanda com um toque.</td></tr>'}</tbody></table></div><p class="mut">Produtos não aparecem no link de agendamento e não entram na comissão da equipe.</p>`;
 }
 function vEquipe() {
   const f = fin(today().slice(0, 7)), p = plano();
@@ -640,8 +661,8 @@ function vEquipe() {
   const dia = ui.eqModo === 'dia', ags = S.ags.filter(a => dia ? a.data === ui.eqDia : inMes(a.data, ui.eqMes));
   const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c + x.g }), { n: 0, v: 0, c: 0 });
   const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
-  const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
-  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda e os próprios ganhos no celular. Ninguém da equipe vê o financeiro do negócio.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><b>${esc(x.p.nome)}</b><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
+  const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" aria-pressed="${dia}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" aria-pressed="${!dia}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
+  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada profissional ver a própria agenda e os próprios ganhos no celular. Ninguém da equipe vê o financeiro do negócio.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
   <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços mais as gorjetas. Abra um profissional para ver o dia a dia dele no mês.</p>`;
 }
 // Ganhos do profissional logado: só o que é dele, nada do financeiro do negócio
@@ -667,13 +688,13 @@ function vFin() {
   const mx = Math.max(1, ...porD), best = porD.indexOf(Math.max(...porD));
   const porS = S.servicos.map(s => ({ s, v: f.ags.filter(a => a.srv === s.id && a.status === 'concluido' && a.pago).reduce((t, a) => t + val(a), 0) })).sort((a, b) => b.v - a.v); const ms = Math.max(1, ...porS.map(x => x.v));
   const pct = Math.min(100, Math.round(f.rec / (S.meta || 1) * 100));
-  return head('Financeiro', `<div class="ctl"><input type="month" id="mes" value="${m}"><button class="btn p" data-act="desp">Nova despesa</button></div>`) +
+  return head('Financeiro', `<div class="ctl"><input type="month" id="mes" value="${m}" aria-label="Mês"><button class="btn p" data-act="desp">Nova despesa</button></div>`) +
     `<div class="kpis"><div class="kpi"><span>Receitas</span><b>${brl(f.rec)}</b><small>${f.mul ? `inclui ${brl(f.mul)} de multas` : 'atendimentos pagos'}</small></div><div class="kpi"><span>Despesas</span><b>${brl(f.dt)}</b><small>fixas e variáveis</small></div><div class="kpi"><span>Comissões</span><b>${brl(f.ct)}</b><small>da equipe</small></div><div class="kpi"><span>Lucro</span><b style="color:${f.lucro < 0 ? 'var(--red)' : 'inherit'}">${brl(f.lucro)}</b><small>${f.rec ? Math.round(f.lucro / f.rec * 100) : 0}% de margem</small></div></div>
   ${boxCaixa()}
   <div class="box"><h3>Meta do mês <button class="btn s" data-act="meta">Alterar meta</button></h3><div style="display:flex;justify-content:space-between;font-size:14px"><span>${brl(f.rec)} de ${brl(S.meta)}</span><b>${pct}%</b></div><div class="meter" style="height:12px"><i style="width:${pct}%"></i></div></div>
   <div class="cols"><div class="box"><h3>Faturamento por dia</h3><div class="colch">${porD.map((v, i) => `<i class="${i === best && v > 0 ? 'hi' : ''}" style="height:${v / mx * 100}%" title="Dia ${i + 1}: ${brl(v)}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:13px" class="mut"><span>1</span><span>${porD[best] > 0 ? `Melhor dia: ${best + 1}, ${brl(porD[best])}` : ''}</span><span>${nd}</span></div></div>
   <div class="box"><h3>Por serviço</h3><div class="bars">${porS.map(x => `<div class="br"><span>${esc(x.s.nome)}</span><div><i style="width:${x.v / ms * 100}%"></i></div><b>${brl(x.v)}</b></div>`).join('')}</div></div></div>
-  <div class="box" style="padding-bottom:6px"><h3>Despesas do mês</h3><table class="stack"><thead><tr><th>Descrição</th><th>Tipo</th><th>Valor</th><th></th></tr></thead><tbody>${f.desp.map(d => `<tr><td>${esc(d.desc)}</td><td>${d.tipo === 'fixa' ? 'Fixa (todo mês)' : 'Variável'}</td><td>${brl(d.valor)}</td><td><button class="btn s" data-act="deldesp" data-id="${d.id}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhuma despesa.</td></tr>'}</tbody></table></div>`;
+  <div class="box" style="padding-bottom:6px"><h3>Despesas do mês</h3><table class="stack"><thead><tr><th>Descrição</th><th>Tipo</th><th>Valor</th><th></th></tr></thead><tbody>${f.desp.map(d => `<tr><td>${esc(d.desc)}</td><td>${d.tipo === 'fixa' ? 'Fixa (todo mês)' : 'Variável'}</td><td>${brl(d.valor)}</td><td><button class="btn s perigo" data-act="deldesp" data-id="${d.id}" aria-label="Excluir despesa ${esc(d.desc)}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhuma despesa.</td></tr>'}</tbody></table></div>`;
 }
 function boxFid() {
   const f = S.biz.fid;
@@ -687,7 +708,7 @@ function boxFid() {
 function boxModelos() {
   return `<div class="box" id="aj-msg"><h3>Mensagens prontas</h3><p class="mut" style="margin-top:0">O texto que já vem escrito quando você manda uma mensagem pelo app. Dá para ajustar cada envio na hora. Toque num campo e depois numa etiqueta para colocar o dado no lugar.</p>
   <div class="vars">${VARS.map(([k, t]) => `<button type="button" data-act="insvar" data-id="${k}" title="${t}">{${k}}</button>`).join('')}</div>
-  <form data-form="modelos">${Object.entries(MODELOS).map(([k, [nome, quando]]) => `<label for="mod-${k}">${nome}</label><p class="mut" style="font-size:13px;margin:0 0 6px">${quando}</p><textarea id="mod-${k}" name="${k}" rows="5" style="width:100%;resize:vertical">${esc(modelo(k))}</textarea><p style="font-size:13px;margin:4px 0 8px"><a href="#" data-act="modpadrao" data-id="${k}">Voltar ao texto padrão</a></p>`).join('')}
+  <form data-form="modelos">${Object.entries(MODELOS).map(([k, [nome, quando]]) => `<label for="mod-${k}">${nome}</label><p class="mut" style="font-size:13px;margin:0 0 6px">${quando}</p><textarea id="mod-${k}" name="${k}" rows="5" style="width:100%;resize:vertical">${esc(modelo(k))}</textarea><p style="font-size:13px;margin:4px 0 8px"><button type="button" class="lnk sub" data-act="modpadrao" data-id="${k}">Voltar ao texto padrão</button></p>`).join('')}
   <div class="acts" style="margin-top:6px"><button class="btn p">Salvar mensagens</button></div></form></div>`;
 }
 function vPerfil() {
@@ -746,7 +767,7 @@ async function pubSlots() {
   const { data, error } = await db.rpc('horarios_livres', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_profissional: P.pro === 'any' ? null : P.pro });
   P.carregandoSlots = false;
   P.slots = error ? [] : [...new Set(data.map(x => x.horario.slice(0, 5)))].sort();
-  if (error) toast(erroMsg(error));
+  if (error) falha(erroMsg(error));
   renderPub();
 }
 // se o profissional não trabalha no dia escolhido, limpa o dia
@@ -821,8 +842,22 @@ function renderCartao() {
 }
 
 /* ================= modais ================= */
-function modal(h) { $('#mbox').innerHTML = h; $('#modal').hidden = false; $('#mbox').querySelector('input,select,textarea,button')?.focus(); }
-const close = () => { $('#modal').hidden = true; $('#mbox').innerHTML = ''; };
+function modal(h) {
+  const mb = $('#mbox');
+  if ($('#modal').hidden) modal.volta = document.activeElement;
+  mb.innerHTML = h; $('#modal').hidden = false;
+  for (const x of ['app', 'pub', 'land', 'auth']) $('#' + x).inert = true;
+  const t = mb.querySelector('h2'); if (t) { t.id = 'mtit'; mb.setAttribute('aria-labelledby', 'mtit'); } else mb.removeAttribute('aria-labelledby');
+  mb.scrollTop = 0; mb.querySelector('input:not([type=hidden]):not(.sr),select,textarea,button')?.focus();
+}
+const close = () => {
+  if ($('#modal').hidden) return;
+  $('#modal').hidden = true; $('#mbox').innerHTML = '';
+  for (const x of ['app', 'pub', 'land', 'auth']) $('#' + x).inert = false;
+  const v = modal.volta; modal.volta = null;
+  if (v && document.contains(v)) v.focus();
+  else if (v?.dataset?.act) { const igual = document.querySelector(`:is(button,a,input,select)[data-act="${v.dataset.act}"]${v.dataset.id ? `[data-id="${v.dataset.id}"]` : ':not([data-id])'}`); (igual || $('#view h1'))?.focus(); }
+};
 // janela de mensagem: texto pronto para editar e abrir no WhatsApp
 function mMsg(o) {
   ui.msg = o;
@@ -842,7 +877,7 @@ async function preencherFid(c) {
   <p style="margin:0">${k.disponiveis ? `<b>${k.disponiveis > 1 ? k.disponiveis + ' prêmios' : '1 prêmio'} para usar:</b> ${esc(k.premio)}` : `Faltam <b>${falta}</b> para ganhar ${esc(k.premio)}.`}</p>
   <div class="acts" style="margin-top:10px">${k.disponiveis ? `<button type="button" class="btn s p" data-act="resgatar" data-id="${c.id}">Registrar prêmio usado</button>` : ''}${tel ? `<button type="button" class="btn s" data-act="enviarcartao" data-id="${c.id}">Enviar cartão</button>` : ''}<button type="button" class="btn s" data-act="copycartao" data-id="${c.id}">Copiar link</button></div>`;
 }
-const foot = del => `<div class="acts">${del ? `<button type="button" class="btn" data-act="${del}" style="margin-right:auto;color:var(--red)">Excluir</button>` : ''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Salvar</button></div>`;
+const foot = (del, rotulo = 'Excluir') => `<div class="acts">${del ? `<button type="button" class="btn perigo" data-act="${del}" style="margin-right:auto">${rotulo}</button>` : ''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Salvar</button></div>`;
 
 function mAg(id) {
   const a = id ? byId('ags', id) : null, d = a || { data: ui.dia < today() ? today() : ui.dia, pro: S.equipe[0]?.id, srv: S.servicos[0]?.id, cli: '' };
@@ -871,10 +906,10 @@ function mCli(id) {
   <p class="mut" style="font-size:13px;margin:4px 0 0">${c.av && c.avEm ? `Aceite registrado em ${dBR(c.avEm.slice(0, 10))}/${c.avEm.slice(2, 4)} ${c.avOrig === 'link' ? 'pelo link de agendamento' : 'no app'}.` : 'Só marque se a pessoa concordou. Sem aceite, mande apenas lembretes do horário marcado.'}</p>
   ${id && S.biz.fid.ativa ? '<div class="fid" id="fidbox"><p class="mut" style="margin:0">Carregando cartão fidelidade…</p></div>' : ''}
   ${s && s.as.length ? `<h3 style="margin-top:16px">Histórico</h3>${[...s.as].sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora)).slice(0, 8).map(a => `<div class="row"><span class="t">${dBR(a.data)}</span><div class="g">${esc(byId('servicos', a.srv)?.nome)}<small>${esc(byId('equipe', a.pro)?.nome)}</small></div><span class="chip ${a.status}">${ST[a.status]}</span></div>`).join('')}` : ''}
-  ${foot(id && gestor() ? 'delcli' : '')}</form>`);
+  ${foot(id && gestor() ? 'delcli' : '', 'Excluir cadastro')}</form>`);
   if (id && S.biz.fid.ativa) preencherFid(c);
 }
-const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0, ret: null }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div><label for="s-ret">Volta em quantos dias? <span class="mut" style="font-weight:400">(opcional)</span></label><input id="s-ret" type="number" min="1" max="365" name="ret" inputmode="numeric" placeholder="Ex.: 21" value="${s.ret || ''}"><p class="mut" style="font-size:13px;margin:4px 0 0">Para serviços que precisam ser refeitos, como manutenção do gel ou corte. O ${seg().cli.toLowerCase()} aparece em Lembretes &gt; Hora de voltar quando o prazo chegar. Deixe vazio se não precisa.</p>${gestor() && S.equipe.length ? `<h3 style="margin-top:18px">Quem faz e quanto cobra</h3><p class="mut" style="font-size:13px;margin:0 0 6px">Deixe preço ou tempo vazio para usar o do serviço.</p><input type="hidden" name="pxp" value="1"><div class="pxp"><div class="pxp-r pxp-h" aria-hidden="true"><span>Profissional</span><span>Preço (R$)</span><span>Tempo (min)</span></div>${S.equipe.map(p => { const aj = id ? ajPro(p.id, id) : {}, faz = id ? fazServico(p.id, id) : !p.servs.length; return `<div class="pxp-r"><label class="chk" style="margin:0"><input type="checkbox" name="fz_${p.id}" ${faz ? 'checked' : ''}> <span>${esc(p.nome)}${p.defP ? ' <small class="mut">· define os próprios preços</small>' : ''}</span></label><input name="pp_${p.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="igual" value="${aj.preco ?? ''}" aria-label="Preço de ${esc(p.nome)} em reais"><input name="pd_${p.id}" type="number" min="5" max="720" step="5" inputmode="numeric" placeholder="igual" value="${aj.dur ?? ''}" aria-label="Tempo de ${esc(p.nome)} em minutos"></div>`; }).join('')}</div>` : ''}${foot(id ? 'delsrv' : '')}</form>`); };
+const mSrv = id => { const s = id ? byId('servicos', id) : { nome: '', dur: 60, preco: 0, ret: null }; modal(`<h2>${id ? 'Editar' : 'Novo'} serviço</h2><form data-form="srv" data-id="${id || ''}"><label for="s-nome">Nome</label><input id="s-nome" name="nome" required value="${esc(s.nome)}"><div class="grid2"><div><label for="s-dur">Duração (min)</label><input id="s-dur" type="number" min="5" step="5" name="dur" value="${s.dur}"></div><div><label for="s-preco">Preço (R$)</label><input id="s-preco" type="number" min="0" step="0.01" name="preco" value="${s.preco}"></div></div><label for="s-ret">Volta em quantos dias? <span class="mut" style="font-weight:400">(opcional)</span></label><input id="s-ret" type="number" min="1" max="365" name="ret" inputmode="numeric" placeholder="Ex.: 21" value="${s.ret || ''}"><p class="mut" style="font-size:13px;margin:4px 0 0">Para serviços que precisam ser refeitos, como manutenção do gel ou corte. O ${seg().cli.toLowerCase()} aparece em Lembretes &gt; Hora de voltar quando o prazo chegar. Deixe vazio se não precisa.</p>${gestor() && S.equipe.length ? `<h3 style="margin-top:18px">Quem faz e quanto cobra</h3><p class="mut" style="font-size:13px;margin:0 0 6px">Deixe preço ou tempo vazio para usar o do serviço.</p><input type="hidden" name="pxp" value="1"><div class="pxp"><div class="pxp-r pxp-h" aria-hidden="true"><span>Profissional</span><span>Preço (R$)</span><span>Tempo (min)</span></div>${S.equipe.map(p => { const aj = id ? ajPro(p.id, id) : {}, faz = id ? fazServico(p.id, id) : !p.servs.length; return `<div class="pxp-r"><label class="chk" style="margin:0"><input type="checkbox" name="fz_${p.id}" ${faz ? 'checked' : ''}> <span>${esc(p.nome)}${p.defP ? ' <small class="mut">· define os próprios preços</small>' : ''}</span></label><input name="pp_${p.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="igual" value="${aj.preco ?? ''}" aria-label="Preço de ${esc(p.nome)} em reais"><input name="pd_${p.id}" type="number" min="5" max="720" step="5" inputmode="numeric" placeholder="igual" value="${aj.dur ?? ''}" aria-label="Tempo de ${esc(p.nome)} em minutos"></div>`; }).join('')}</div>` : ''}${foot(id ? 'delsrv' : '', 'Remover serviço')}</form>`); };
 function mPro(id) {
   const p = id ? byId('equipe', id) : { nome: '', com: 40, foto: '', apres: '', whats: '', dias: null, abre: '', fecha: '', servs: [], precos: {}, defP: false }, h = id ? horaPro(id) : { abre: S.biz.abre, fecha: S.biz.fecha, dias: S.biz.dias };
   modal(`<h2>${id ? 'Perfil de ' + esc(p.nome.split(' ')[0]) : 'Novo profissional'}</h2><form data-form="pro" data-id="${id || ''}">
@@ -888,7 +923,7 @@ function mPro(id) {
   <div class="grid2" style="max-width:360px"><div><label for="e-abre">Começa</label><input id="e-abre" type="time" name="abre" value="${h.abre}"></div><div><label for="e-fecha">Termina</label><input id="e-fecha" type="time" name="fecha" value="${h.fecha}"></div></div>
   ${id && dono() && byId('equipe', id).uid !== user.id ? (() => { const c = S.convites.find(x => x.pro === id), pr = byId('equipe', id), st = !c ? (pr.uid ? 'Já entra no app.' : 'Ainda não tem login no app.') : c.aceito ? `Entra com ${esc(c.email)} como ${PAPEL[c.papel].toLowerCase()}.` : `Convite enviado para ${esc(c.email)}, aguardando a pessoa criar a conta.`; return `<label>Acesso ao app</label><p class="mut" style="font-size:13px;margin:0 0 6px">${st} Com login, a pessoa vê só a agenda e os ganhos dela.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="acesso" data-id="${id}">${!c && !pr.uid ? 'Dar acesso ao app' : 'Ver acesso'}</button></div>`; })() : ''}
   ${id ? `<label>Link pessoal de agendamento</label><p class="mut" style="font-size:13px;margin:0 0 6px;overflow-wrap:anywhere">${esc(linkPro(id))}</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="copylinkpro" data-id="${id}">Copiar link</button></div>` : ''}
-  ${foot(id && S.equipe.length > 1 ? 'delpro' : '')}</form>${id ? diaADia(id) : ''}`);
+  ${foot(id && S.equipe.length > 1 ? 'delpro' : '', 'Remover profissional')}</form>${id ? diaADia(id) : ''}`);
 }
 // Dia a dia do profissional no mês escolhido em Equipe
 function diaADia(id) {
@@ -959,7 +994,7 @@ function mBalcao() {
   <div><label for="b-hora">Começou às</label><input id="b-hora" name="hora" type="time" value="${hm(Math.max(0, agora))}" required></div></div>
   <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Abrir comanda</button></div></form>`);
 }
-const mProd = id => { const x = id ? S.produtos.find(y => y.id === id) : { nome: '', preco: 0 }; if (!gestor()) return; modal(`<h2>${id ? 'Editar' : 'Novo'} produto</h2><form data-form="prod" data-id="${id || ''}"><label for="pd-nome">Nome</label><input id="pd-nome" name="nome" required maxlength="80" value="${esc(x.nome)}" placeholder="Ex.: Shampoo 300 ml"><label for="pd-preco">Preço (R$)</label><input id="pd-preco" name="preco" type="number" min="0" step="0.01" inputmode="decimal" value="${x.preco}">${foot(id ? 'delprod' : '')}</form>`); };
+const mProd = id => { const x = id ? S.produtos.find(y => y.id === id) : { nome: '', preco: 0 }; if (!gestor()) return; modal(`<h2>${id ? 'Editar' : 'Novo'} produto</h2><form data-form="prod" data-id="${id || ''}"><label for="pd-nome">Nome</label><input id="pd-nome" name="nome" required maxlength="80" value="${esc(x.nome)}" placeholder="Ex.: Shampoo 300 ml"><label for="pd-preco">Preço (R$)</label><input id="pd-preco" name="preco" type="number" min="0" step="0.01" inputmode="decimal" value="${x.preco}">${foot(id ? 'delprod' : '', 'Remover produto')}</form>`); };
 function mAcesso(id) {
   const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
   if (!pr) return;
@@ -971,13 +1006,15 @@ function mAcesso(id) {
   }
   if (c && !c.aceito) {
     modal(`<h2>Convite de ${esc(pr.nome)}</h2><p style="margin-top:0">Convite para <b>${esc(c.email)}</b> (${PAPEL[c.papel].toLowerCase()}). Ainda não foi aceito.</p><p class="mut">Envie o link para a pessoa. Ela cria a conta com esse e-mail, confirma pelo e-mail que receber e já entra na equipe.</p><p class="mut" style="overflow-wrap:anywhere;font-size:13px">${esc(linkConvite(c.email))}</p>
-    <div class="acts"><button class="btn" data-act="delconvite" data-id="${c.id}" style="margin-right:auto;color:var(--red)">Cancelar convite</button><button class="btn" data-act="copyconvite" data-id="${id}">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msgConvite(pr, c))}">Enviar no WhatsApp</a></div>`);
+    <div class="acts"><button class="btn perigo" data-act="delconvite" data-id="${c.id}" style="margin-right:auto">Cancelar convite</button><button class="btn" data-act="copyconvite" data-id="${id}">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msgConvite(pr, c))}">Enviar no WhatsApp</a></div>`);
     return;
   }
   modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p style="margin-top:0">${c ? `Entra com <b>${esc(c.email)}</b> como ${PAPEL[c.papel].toLowerCase()}.` : 'Tem acesso ao app.'}</p><p class="mut">Ao remover, a pessoa deixa de ver o negócio na hora. Os atendimentos dela continuam na agenda.</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="remacesso" data-id="${id}" style="background:var(--red);border-color:var(--red)">Remover acesso</button></div>`);
 }
 const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convidado para a equipe de ${S.biz.nome} no Agendaí. Crie sua conta com o e-mail ${c.email} neste link: ${linkConvite(c.email)}`;
-const confirmar = (titulo, texto, act, id, botao = 'Confirmar') => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
+const confirmar = (titulo, texto, act, id, botao = 'Confirmar', perigo = false) => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn ${perigo ? 'perigo' : 'p'}" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
+// Desfaz uma remoção (o cadastro só fica inativo, então dá para trazer de volta)
+const volta = async (tab, id, msg) => { if (await q(db.from(tab).update({ ativo: true }).eq('id', id))) { toast(msg); await recarregar(); } };
 
 /* ================= render / rotas ================= */
 const VIEWS = { perfil: vPerfil, ganhos: vGanhos, painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
@@ -998,7 +1035,16 @@ function render() {
   if (ui.recuperar) { show('auth'); renderAuth('novasenha'); return; }
   if (semNegocio || !S) { show('auth'); renderAuth('negocio'); return; }
   if (!VIEWS[r] || !NAV().some(([k]) => k === r)) { history.replaceState(null, '', '#painel'); r = 'painel'; }
+  // quem estava com o foco na tela: ao redesenhar, o foco volta para o mesmo botão (ou para o título)
+  const ant = document.activeElement, eraView = ant && ant !== document.body && $('#view').contains(ant) ? { act: ant.dataset?.act, id: ant.dataset?.id, elId: ant.id } : null;
   show('app'); renderSide(r); $('#view').innerHTML = `<div class="mtop">${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}</div>` + VIEWS[r]();
+  if (eraView && (!document.activeElement || document.activeElement === document.body) && $('#modal').hidden) {
+    const alvo = (eraView.elId && document.getElementById(eraView.elId)) || (eraView.act && document.querySelector(`#view :is(button,a,input,select)[data-act="${eraView.act}"]${eraView.id ? `[data-id="${eraView.id}"]` : ':not([data-id])'}`)) || $('#view h1');
+    alvo?.focus({ preventScroll: true });
+  }
+  // nome da tela na aba e, ao trocar de tela, o foco vai para o título (o leitor de tela anuncia onde a pessoa está)
+  document.title = `${NAV().find(([k]) => k === r)?.[1] || 'Agendaí'} · ${S.biz.nome}`;
+  if (render.rota !== r) { const trocou = render.rota != null; render.rota = r; if (trocou && $('#modal').hidden) $('#view h1')?.focus({ preventScroll: true }); }
 }
 const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
 
@@ -1011,10 +1057,10 @@ const A = {
   comanda: id => mComanda(id),
   balcao: () => mBalcao(),
   prod: id => mProd(id),
-  async delprod() { const id = $('#mbox form').dataset.id; close(); if (await q(db.from('produtos').update({ ativo: false }).eq('id', id))) { toast('Produto removido'); await recarregar(); } },
+  async delprod() { const id = $('#mbox form').dataset.id, nome = byId('produtos', id)?.nome || 'Produto'; close(); if (await q(db.from('produtos').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido`, { desfazer: () => volta('produtos', id, `${nome} voltou`) }); await recarregar(); } },
   cmdadd() {
     cmdLer(); const sel = $('#cmd-sel')?.value, c = ui.cmd; if (!sel || !c) return;
-    if (sel === 'outro') { const nome = ($('#cmd-on')?.value || '').trim(), v = r2(String($('#cmd-ov')?.value || '').replace(',', '.')); if (!nome) { toast('Digite o nome do item'); $('#cmd-on')?.focus(); return; } c.itens.push({ tipo: 'outro', nome: nome.slice(0, 60), valor: Math.max(0, v), qtd: 1 }); }
+    if (sel === 'outro') { const nome = ($('#cmd-on')?.value || '').trim(), v = r2(String($('#cmd-ov')?.value || '').replace(',', '.')); if (!nome) { falha('Digite o nome do item', '#cmd-on'); $('#cmd-on')?.focus(); return; } c.itens.push({ tipo: 'outro', nome: nome.slice(0, 60), valor: Math.max(0, v), qtd: 1 }); }
     else { const [t, id] = sel.split(':'), x = t === 's' ? byId('servicos', id) : S.produtos.find(y => y.id === id); if (!x) return; const ja = c.itens.find(i => i.ref === id && i.tipo === (t === 's' ? 'servico' : 'produto')); if (ja) ja.qtd = (ja.qtd || 1) + 1; else c.itens.push({ tipo: t === 's' ? 'servico' : 'produto', ref: id, nome: x.nome, valor: t === 's' ? precoDe(byId('ags', c.id)?.pro, id) : x.preco, qtd: 1 }); }
     mComanda(c.id, true);
   },
@@ -1042,7 +1088,7 @@ const A = {
   msgenviar() {
     const o = ui.msg, txt = ($('#l-txt')?.value || '').trim();
     if (!o) return;
-    if (!txt) { toast('Escreva a mensagem antes de enviar.'); return; }
+    if (!txt) { falha('Escreva a mensagem antes de enviar.'); return; }
     window.open(wa(o.tel, txt), '_blank', 'noopener');
     close(); ui.msg = null; o.depois?.();
   },
@@ -1071,21 +1117,26 @@ const A = {
   async desconf(id) { const a = byId('ags', id); a.conf = null; render(); await q(db.from('agendamentos').update({ confirmado_em: null }).eq('id', id)); },
   lembdia(d) { ui.lembDia = d; render(); },
   acesso: id => mAcesso(id),
-  eqmodo(m) { ui.eqModo = m; render(); },
-  async delconvite(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
+  eqmodo(m) { ui.eqModo = m; render(); $(`[data-act=eqmodo][data-id=${m}]`)?.focus(); },
+  delconvite(id) { confirmar('Cancelar convite?', 'O link enviado deixa de funcionar. Para dar acesso depois, será preciso criar um convite novo.', 'delconviteok', id, 'Cancelar convite', true); },
+  async delconviteok(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
   async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c.email)); } },
-  remacesso(id) { confirmar('Remover acesso?', `${esc(byId('equipe', id)?.nome)} não vai mais conseguir entrar neste negócio.`, 'remacessook', id, 'Remover acesso'); },
+  remacesso(id) { confirmar('Remover acesso?', `${esc(byId('equipe', id)?.nome)} não vai mais conseguir entrar neste negócio.`, 'remacessook', id, 'Remover acesso', true); },
   async remacessook(id) { close(); if (await q(db.rpc('remover_acesso', { p_profissional: id }))) { toast('Acesso removido'); await recarregar(); } },
   trocarneg() { modal(`<h2>Trocar de negócio</h2>${S.lista.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b><small>${PAPEL[x.papel]}</small></div>${x.id === S.biz.id ? '<span class="chip concluido">Aberto</span>' : `<button class="btn s p" data-act="abrirneg" data-id="${x.id}">Abrir</button>`}</div>`).join('')}<div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Fechar</button></div>`); },
-  async abrirneg(id) { close(); lsSet(LS_NEG, id); carregando = true; render(); try { await carregarNegocio(); } catch (e) { toast(erroMsg(e)); } carregando = false; go('painel'); },
-  async verconvite() { carregando = true; render(); try { await carregarNegocio(); } catch (e) { toast(erroMsg(e)); } carregando = false; if (semNegocio) toast('Nenhum convite para ' + user.email + ' ainda'); go('painel'); },
+  async abrirneg(id) { close(); lsSet(LS_NEG, id); carregando = true; render(); try { await carregarNegocio(); } catch (e) { falha(erroMsg(e)); } carregando = false; go('painel'); },
+  async verconvite() { carregando = true; render(); try { await carregarNegocio(); } catch (e) { falha(erroMsg(e)); } carregando = false; if (semNegocio) toast('Nenhum convite para ' + user.email + ' ainda'); go('painel'); },
   pro(id) { if (!id && S.equipe.length >= plano().pros) { modal(`<h2>Limite do plano</h2><p>O plano ${plano().nome} permite até ${plano().pros} profissional${plano().pros > 1 ? 'is' : ''}. Mude de plano para adicionar mais pessoas.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><a class="btn p" href="#ajustes">Ver planos</a></div>`); return; } mPro(id); },
-  delcli() { const id = $('#mbox form').dataset.id; confirmar('Excluir cadastro?', 'O cadastro e todo o histórico de agendamentos dele serão apagados. Não dá para desfazer.', 'delcliok', id, 'Excluir'); },
+  delcli() { const id = $('#mbox form').dataset.id; confirmar('Excluir cadastro?', 'O cadastro e todo o histórico de agendamentos dele serão apagados. Não dá para desfazer.', 'delcliok', id, 'Excluir cadastro', true); },
   async delcliok(id) { close(); if (await q(db.from('clientes').delete().eq('id', id))) await recarregar(); },
-  async delsrv() { const id = $('#mbox form').dataset.id; close(); if (await q(db.from('servicos').update({ ativo: false }).eq('id', id))) { toast('Serviço removido'); await recarregar(); } },
-  async delpro() { const id = $('#mbox form').dataset.id; if (S.ags.some(a => a.pro === id && a.status === 'marcado' && a.data >= today())) { toast('Reagende os horários marcados deste profissional antes'); return; } close(); if (await q(db.from('profissionais').update({ ativo: false }).eq('id', id))) { toast('Profissional removido'); await recarregar(); } },
+  async delsrv() { const id = $('#mbox form').dataset.id, nome = byId('servicos', id)?.nome || 'Serviço'; close(); if (await q(db.from('servicos').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido`, { desfazer: () => volta('servicos', id, `${nome} voltou`) }); await recarregar(); } },
+  async delpro() { const id = $('#mbox form').dataset.id; if (S.ags.some(a => a.pro === id && a.status === 'marcado' && a.data >= today())) { falha('Reagende os horários marcados deste profissional antes de remover.'); return; } const nome = byId('equipe', id)?.nome || 'Profissional'; close(); if (await q(db.from('profissionais').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido da equipe`, { desfazer: () => volta('profissionais', id, `${nome} voltou para a equipe`) }); await recarregar(); } },
   desp() { modal(`<h2>Nova despesa</h2><form data-form="desp"><label for="d-desc">Descrição</label><input id="d-desc" name="desc" required><div class="grid2"><div><label for="d-val">Valor (R$)</label><input id="d-val" type="number" min="0" step="0.01" name="valor" required></div><div><label for="d-tipo">Tipo</label><select id="d-tipo" name="tipo"><option value="variavel">Variável</option><option value="fixa">Fixa (repete todo mês)</option></select></div></div><label for="d-data">Data</label><input id="d-data" type="date" name="data" value="${ui.mes === today().slice(0, 7) ? today() : ui.mes + '-01'}">${foot()}</form>`); },
-  async deldesp(id) { if (await q(db.from('despesas').delete().eq('id', id))) await recarregar(); },
+  deldesp(id) { const d = fin(ui.mes).desp.find(x => x.id === id); confirmar('Excluir despesa?', `${esc(d?.desc || 'Esta despesa')} (${brl(d?.valor || 0)}) sai do financeiro. Não dá para desfazer.`, 'deldespok', id, 'Excluir despesa', true); },
+  async deldespok(id) { close(); if (await q(db.from('despesas').delete().eq('id', id))) { toast('Despesa excluída'); await recarregar(); } },
+  desfazer() { const f = toast.desfazer; fechaToast(); f?.(); },
+  fechatoast() { fechaToast(); },
+  pular() { $('#view h1')?.focus(); },
   meta() { modal(`<h2>Meta de faturamento</h2><form data-form="meta"><label for="m-v">Meta mensal (R$)</label><input id="m-v" type="number" min="0" step="100" name="meta" value="${S.meta}">${foot()}</form>`); },
   semlogo() { confirmar('Remover a logo?', 'O app volta a mostrar a inicial do nome. Quem já instalou no celular pode continuar vendo o ícone antigo até reinstalar.', 'semlogook', '', 'Remover logo'); },
   async semlogook() {
@@ -1138,21 +1189,21 @@ const F = {
       const { error } = await db.from('negocios').insert({ id, nome: v.nome.trim(), tipo: v.tipo, whatsapp: digits(v.whats), slug });
       if (!error) ok = true;
       else if (error.code === '23505') slug = `${base}-${Math.random().toString(36).slice(2, 6)}`;
-      else { toast(erroMsg(error)); return; }
+      else { falha(erroMsg(error)); return; }
     }
-    if (!ok) { toast('Não foi possível criar o link. Tente outro nome.'); return; }
+    if (!ok) { falha('Não foi possível criar o link. Tente outro nome.', '[name=nome]'); return; }
     const g = SEG[v.tipo];
     await q(db.from('servicos').insert(g.srv.map(([nome, dur, preco]) => ({ negocio_id: id, nome, duracao_min: dur, preco }))));
     await q(db.from('profissionais').insert({ negocio_id: id, nome: v.pro.trim(), comissao: 0, user_id: user.id }));
     lsSet(LS_NEG, id);
-    if (v.logo?.size) { try { await enviarLogo(id, v.logo); } catch (e) { toast('Negócio criado, mas a logo não subiu: ' + erroMsg(e) + '. Tente de novo em Ajustes.'); } }
+    if (v.logo?.size) { try { await enviarLogo(id, v.logo); } catch (e) { toast('Negócio criado, mas a logo não subiu: ' + erroMsg(e) + '. Tente de novo em Ajustes.', { erro: true }); } }
     await carregarNegocio(); go('painel'); toast('Negócio criado. Bem-vindo!');
   },
   async novasenha(v) {
-    if ((v.s1 || '').length < SENHA_MIN) { toast(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres`); return; }
-    if (v.s1 !== v.s2) { toast('As duas senhas não são iguais'); return; }
+    if ((v.s1 || '').length < SENHA_MIN) { falha(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres`, '[name=s1]'); return; }
+    if (v.s1 !== v.s2) { falha('As duas senhas não são iguais. Digite a mesma senha nos dois campos.', '[name=s2]'); return; }
     const { error } = await db.auth.updateUser({ password: v.s1 });
-    if (error) { toast(erroMsg(error)); return; }
+    if (error) { falha(erroMsg(error)); return; }
     const recuperando = ui.recuperar; ui.recuperar = false; close();
     toast('Senha nova salva');
     if (recuperando) { history.replaceState(null, '', location.pathname + '#painel'); render(); }
@@ -1163,11 +1214,11 @@ const F = {
     let msg = 'Comanda salva em aberto', fechou = false, troco = 0;
     if (v.acao === 'receber') {
       const novos = c.pags.map(x => ({ forma: x.forma, valor: r2(String(x.valor).replace(',', '.')) })).filter(x => x.valor > 0);
-      if (!novos.length) { toast(T.falta ? 'Digite o valor recebido' : 'Nada a receber'); if (T.falta) return; }
+      if (!novos.length) { falha(T.falta ? 'Digite o valor recebido' : 'Nada a receber'); if (T.falta) return; }
       let soma = novos.reduce((t, x) => t + x.valor, 0);
       if (soma > T.falta + 0.004) {
         const din = novos.find(x => x.forma === 'dinheiro');
-        if (!din || soma - T.falta > din.valor + 0.004) { toast('O valor recebido passa do que falta. Confira os valores.'); return; }
+        if (!din || soma - T.falta > din.valor + 0.004) { falha('O valor recebido passa do que falta. Confira os valores.'); return; }
         troco = r2(soma - T.falta); din.valor = r2(din.valor - troco); soma = T.falta;
       }
       const em = new Date().toISOString();
@@ -1201,11 +1252,11 @@ const F = {
   async ag(v, id) {
     let cli = v.cli;
     if (!cli) {
-      if (!v.nn?.trim()) { toast('Informe o nome do ' + seg().cli.toLowerCase()); return; }
+      if (!v.nn?.trim()) { falha('Informe o nome do ' + seg().cli.toLowerCase(), '[name=nn]'); return; }
       cli = uuid();
       if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: v.nn.trim(), telefone: digits(v.nt) || null }))) return;
     }
-    if (!v.hora) { toast('Escolha um horário livre'); return; }
+    if (!v.hora) { falha('Escolha um horário livre', '[name=hora]'); return; }
     const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, v.srv) * 60000).toISOString(), preco = precoDe(v.pro, v.srv);
     const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado' };
     const old = id ? byId('ags', id) : null, mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
@@ -1238,7 +1289,7 @@ const F = {
       let servs = p.servs.length ? p.servs.filter(x => x !== sid) : (faz ? [] : todos);
       if (faz && p.servs.length) servs.push(sid);
       if (servs.length && servs.length === todos.length + 1) servs = [];
-      if (!faz && !servs.length) { toast(`${p.nome} ficaria sem nenhum serviço. Deixe este marcado ou marque outro no perfil.`); return; }
+      if (!faz && !servs.length) { falha(`${p.nome} ficaria sem nenhum serviço. Deixe este marcado ou marque outro no perfil.`); return; }
       const precos = { ...p.precos }; delete precos[sid];
       const x = lerAj(v['pp_' + p.id], v['pd_' + p.id]); if (faz && Object.keys(x).length) precos[sid] = x;
       if (JSON.stringify(servs) !== JSON.stringify(p.servs) || JSON.stringify(precos) !== JSON.stringify(p.precos)) mud.push([p.id, { servicos: servs, precos }]);
@@ -1250,40 +1301,40 @@ const F = {
   },
   async pro(v, id) {
     const dias = S.biz.dias.filter(d => v['dia' + d]);
-    if (!dias.length) { toast('Marque pelo menos um dia de trabalho'); return; }
-    if (!v.abre || !v.fecha || tm(v.fecha) <= tm(v.abre)) { toast('O horário de término deve ser depois do início'); return; }
+    if (!dias.length) { falha('Marque pelo menos um dia de trabalho', '[name^=dia]'); return; }
+    if (!v.abre || !v.fecha || tm(v.fecha) <= tm(v.abre)) { falha('O horário de término deve ser depois do início', '[name=fecha]'); return; }
     const igualDias = dias.length === S.biz.dias.length, igualHora = v.abre === S.biz.abre && v.fecha === S.biz.fecha;
     const sel = S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id);
-    if (S.servicos.length && !sel.length) { toast('Marque pelo menos um serviço'); return; }
+    if (S.servicos.length && !sel.length) { falha('Marque pelo menos um serviço', '[name^=srv_]'); return; }
     const d = { nome: v.nome.trim(), comissao: Math.min(100, Math.max(0, +v.com || 0)), apresentacao: (v.apres || '').trim().slice(0, 160), whatsapp: digits(v.whats) || null,
       servicos: sel.length === S.servicos.length ? [] : sel, precos: lerPrecos(v, sel), define_precos: !!v.defp, dias: igualDias ? null : dias, abre: igualHora ? null : v.abre, fecha: igualHora ? null : v.fecha };
     if (v.semfoto) d.foto_url = null;
     const pid = id || uuid(), antiga = id ? byId('equipe', id)?.foto : '';
     const ok = id ? await q(db.from('profissionais').update(d).eq('id', id)) : await q(db.from('profissionais').insert({ ...d, id: pid, negocio_id: S.biz.id }));
     if (!ok) return;
-    if (v.foto?.size) { try { await enviarFoto(pid, v.foto, antiga, false); } catch (e) { toast('Perfil salvo, mas a foto não subiu: ' + erroMsg(e)); } }
+    if (v.foto?.size) { try { await enviarFoto(pid, v.foto, antiga, false); } catch (e) { toast('Perfil salvo, mas a foto não subiu: ' + erroMsg(e), { erro: true }); } }
     else if (v.semfoto && caminhoLogo(antiga)) db.storage.from('logos').remove([caminhoLogo(antiga)]);
     close(); toast(id ? 'Perfil salvo' : 'Profissional cadastrado'); await recarregar();
     if (!id && dono()) modal(`<h2>Dar acesso ao app?</h2><p>Com login próprio, ${esc(d.nome.split(' ')[0])} vê a própria agenda e os próprios ganhos no celular. O financeiro do negócio continua só com você.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><button class="btn p" data-act="acesso" data-id="${pid}">Dar acesso</button></div>`);
   },
   async meusprecos(v) {
     const sel = S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id);
-    if (!sel.length) { toast('Marque pelo menos um serviço'); return; }
+    if (!sel.length) { falha('Marque pelo menos um serviço', '[name^=srv_]'); return; }
     if (!await q(db.rpc('atualizar_meus_precos', { p_negocio: S.biz.id, p_servicos: sel, p_precos: lerPrecos(v, sel) }))) return;
     toast('Serviços e preços salvos'); await recarregar();
   },
   async meuperfil(v) {
     const eu = byId('equipe', S.meuPro); if (!eu) return;
     let foto = v.semfoto ? '' : eu.foto;
-    if (v.foto?.size) { try { foto = await enviarFoto(eu.id, v.foto, eu.foto, true); } catch (e) { toast('A foto não subiu: ' + erroMsg(e)); return; } }
+    if (v.foto?.size) { try { foto = await enviarFoto(eu.id, v.foto, eu.foto, true); } catch (e) { falha('A foto não subiu: ' + erroMsg(e)); return; } }
     if (!await q(db.rpc('atualizar_meu_perfil', { p_negocio: S.biz.id, p_foto: foto, p_apresentacao: (v.apres || '').trim(), p_whatsapp: v.whats || '' }))) return;
     if (v.semfoto && caminhoLogo(eu.foto)) db.storage.from('logos').remove([caminhoLogo(eu.foto)]);
     toast('Perfil salvo'); await recarregar();
   },
   async convite(v, id) {
     const email = v.email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('E-mail inválido'); return; }
-    if (email === (user.email || '').toLowerCase()) { toast('Esse é o seu e-mail. Convide o e-mail do profissional.'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { falha('Digite um e-mail completo, como nome@exemplo.com', '[name=email]'); return; }
+    if (email === (user.email || '').toLowerCase()) { falha('Esse é o seu e-mail. Convide o e-mail do profissional.', '[name=email]'); return; }
     if (!await q(db.from('convites').insert({ negocio_id: S.biz.id, profissional_id: id, email, papel: v.papel === 'admin' ? 'admin' : 'profissional' }))) return;
     await recarregar(); mAcesso(id); toast('Convite criado. Agora envie o link.');
   },
@@ -1292,17 +1343,17 @@ const F = {
   },
   async meta(v) { if (await q(db.from('negocios').update({ meta_mensal: +v.meta || 0 }).eq('id', S.biz.id))) { close(); S.meta = +v.meta || 0; render(); } },
   async biz(v) {
-    if (tm(v.fecha) <= tm(v.abre)) { toast('O horário de fechamento deve ser depois da abertura'); return; }
+    if (tm(v.fecha) <= tm(v.abre)) { falha('O horário de fechamento deve ser depois da abertura', '[name=fecha]'); return; }
     const dias = DOW.map((_, i) => i).filter(i => v['dia' + i]);
-    if (!dias.length) { toast('Escolha pelo menos um dia de atendimento'); return; }
+    if (!dias.length) { falha('Escolha pelo menos um dia de atendimento', '[name^=dia]'); return; }
     if (await q(db.from('negocios').update({ nome: v.nome.trim(), tipo: v.tipo, whatsapp: digits(v.whats), abre: v.abre, fecha: v.fecha, dias_atendimento: dias, agendar_por: v.agpor === 'profissional' ? 'profissional' : 'servico' }).eq('id', S.biz.id))) {
       Object.assign(S.biz, { nome: v.nome.trim(), tipo: v.tipo, whats: digits(v.whats), abre: v.abre, fecha: v.fecha, dias, agendarPor: v.agpor === 'profissional' ? 'profissional' : 'servico' }); aplicarMarca(S.biz.nome, S.biz.logo, '#painel'); toast('Dados salvos'); render();
     }
   },
   async fid(v) {
     const meta = Math.round(+v.meta), premio = (v.premio || '').trim(), ativa = !!v.ativa;
-    if (!(meta >= 2 && meta <= 50)) { toast('Use de 2 a 50 selos'); return; }
-    if (ativa && !premio) { toast('Escreva qual é o prêmio'); $('#fi-premio')?.focus(); return; }
+    if (!(meta >= 2 && meta <= 50)) { falha('Use de 2 a 50 selos', '[name=meta]'); return; }
+    if (ativa && !premio) { falha('Escreva qual é o prêmio', '[name=premio]'); $('#fi-premio')?.focus(); return; }
     const srvs = S.servicos.filter(x => v['srv_' + x.id]).map(x => x.id), desde = v.desde || today();
     if (await q(db.from('negocios').update({ fidelidade_ativa: ativa, fidelidade_meta: meta, fidelidade_premio: premio, fidelidade_servicos: srvs, fidelidade_desde: desde }).eq('id', S.biz.id))) {
       S.biz.fid = { ativa, meta, premio, srvs, desde }; toast(ativa ? 'Cartão fidelidade ligado' : 'Cartão salvo (desligado)'); render();
@@ -1316,7 +1367,7 @@ const F = {
   async pub(v, _id, f) {
     const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Confirmando…';
     const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro, p_aceite: !!v.aceite });
-    if (error) { toast(erroMsg(error)); btn.disabled = false; await pubSlots(); return; }
+    if (error) { falha(erroMsg(error)); btn.disabled = false; await pubSlots(); return; }
     P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, valor: data.valor ?? null, data: P.data, hora: P.hora, nome: v.nome.trim() };
     renderPub(); scrollTo(0, 0);
   }
@@ -1326,9 +1377,10 @@ document.addEventListener('submit', async e => {
   const btn = f.querySelector('button:not([type=button])');
   if (f.dataset.busy) return; f.dataset.busy = '1'; if (btn) btn.disabled = true;
   const v = Object.fromEntries(new FormData(f)); if (e.submitter?.name) v[e.submitter.name] = e.submitter.value;
+  limpaFalha(f); falha.form = f;
   try { await F[f.dataset.form](v, f.dataset.id || null, f); }
-  catch (err) { toast(erroMsg(err)); console.error(err); }
-  finally { if (document.contains(f)) { delete f.dataset.busy; if (btn) btn.disabled = false; } }
+  catch (err) { falha(erroMsg(err)); console.error(err); }
+  finally { falha.form = null; if (document.contains(f)) { delete f.dataset.busy; if (btn) btn.disabled = false; } }
 });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -1343,16 +1395,16 @@ document.addEventListener('change', e => {
   else if (t.id === 'o-logo') {
     const f = t.files[0], pv = $('#o-prev'); if (!pv) return;
     if (!f) { pv.innerHTML = ''; return; }
-    prepararLogo(f).then(b => { const u = URL.createObjectURL(b); pv.innerHTML = `<img src="${u}" alt="Prévia do ícone">`; }).catch(e => { toast(e.message); t.value = ''; pv.innerHTML = ''; });
+    prepararLogo(f).then(b => { const u = URL.createObjectURL(b); pv.innerHTML = `<img src="${u}" alt="Prévia do ícone">`; }).catch(e => { toast(e.message, { erro: true }); t.value = ''; pv.innerHTML = ''; });
   }
   else if (t.id === 'e-foto') {
     const f = t.files[0], pv = $('#e-prev'); if (!pv || !f) return;
-    prepararFoto(f).then(b => { pv.innerHTML = `<img src="${URL.createObjectURL(b)}" alt="Prévia da foto">`; }).catch(e => { toast(e.message); t.value = ''; });
+    prepararFoto(f).then(b => { pv.innerHTML = `<img src="${URL.createObjectURL(b)}" alt="Prévia da foto">`; }).catch(e => { toast(e.message, { erro: true }); t.value = ''; });
   }
   else if (t.id === 'b-logo' && t.files[0]) {
     const lb = t.closest('label'); lb.classList.add('ocupado'); lb.firstChild.textContent = 'Enviando…';
     enviarLogo(S.biz.id, t.files[0], S.biz.logo).then(u => { S.biz.logo = u; aplicarMarca(S.biz.nome, u, '#painel'); toast('Logo salva'); render(); })
-      .catch(e => { toast(erroMsg(e)); render(); });
+      .catch(e => { falha(erroMsg(e)); render(); });
   }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); fillHoras(null, f.dataset.id || undefined); }
@@ -1376,7 +1428,7 @@ async function aoMudarSessao(session) {
   user = session?.user || null;
   carregando = true; render();
   try { if (user) await carregarNegocio(); else { S = null; semNegocio = false; } }
-  catch (e) { toast(erroMsg(e)); console.error(e); }
+  catch (e) { falha(erroMsg(e)); console.error(e); }
   carregando = false;
   const r = location.hash.slice(1);
   if (user && conviteEmail) history.replaceState(null, '', location.pathname + location.hash);
