@@ -1,5 +1,7 @@
 # Equipe: perfil e financeiro de cada profissional (salvo em 20/12/2026)
 
+> **Mudou em 24/12/2026 (decisão do usuário):** o funcionário vê só a própria agenda, sem nenhum valor. O que está abaixo sobre o funcionário ver ganhos, saldo ou financeiro próprio não vale mais; esses números ficam só com o administrador.
+
 ## Regra combinada com o usuário
 O dono (ou dona) cria o perfil de cada funcionário. Cada funcionário tem o próprio acesso (convite por e-mail em Equipe > Acesso ao app; ele mesmo cria a senha) e vê só o que é dele. Nunca vê o financeiro geral do dono nem o ganho dos colegas. Garantir sempre no banco (RLS/funções), não só na tela.
 
