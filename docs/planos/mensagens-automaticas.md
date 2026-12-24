@@ -25,4 +25,6 @@ API oficial direto com a Meta (sem intermediário com mensalidade), com UM núme
 ## O que depende do usuário
 - Conta no Facebook e cadastro em developers.facebook.com (senha e códigos só com ele).
 - Para o número definitivo: um chip que não seja o WhatsApp pessoal, e cartão cadastrado na Meta por ele.
-- Dizer se tem CNPJ ou MEI. Não confirmado se a Meta verifica pessoa sem empresa.
+- CNPJ: ainda não tem (24/12/2026), procura um sócio. Não confirmado se a Meta verifica pessoa sem empresa.
+
+**Situação em 24/12/2026:** etapa 2 construída e desligada. Passo a passo em `ativar-lembretes.md`.
