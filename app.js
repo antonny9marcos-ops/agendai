@@ -435,7 +435,7 @@ function renderAuth(r) {
     <label for="o-pro">Seu nome (primeiro profissional)</label><input id="o-pro" name="pro" required placeholder="Ex.: Ana">
     <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Criar e entrar</button></div></form>
     <div class="box" style="margin-top:18px"><b>Foi convidado para uma equipe?</b><p class="mut" style="margin:6px 0 10px">Peça ao responsável para convidar o e-mail <b>${esc(user?.email)}</b> na tela Equipe. Depois clique abaixo.</p><button class="btn s" data-act="verconvite">Já fui convidado, verificar</button></div>
-    <p class="msg"><a href="#" data-act="sair">Sair da conta</a></p>`;
+    <p class="msg"><a href="#" data-act="sair">Sair da conta</a> · <a href="#" data-act="excluirconta">Excluir conta</a></p>`;
     return;
   }
   const cad = r === 'cadastro';
@@ -731,9 +731,10 @@ function vPerfil() {
   <div><div class="box"><h3>Seu link de agendamento</h3><p class="mut" style="margin-top:0">Abre a página de ${esc(S.biz.nome)} já com você escolhido. Bom para colocar no seu Instagram.</p><p class="mut" style="font-size:13px;overflow-wrap:anywhere">${esc(linkPro(p.id))}</p><div class="acts"><button class="btn s p" data-act="copylinkpro" data-id="${p.id}">Copiar link</button><a class="btn s" href="${esc(linkPro(p.id))}" target="_blank" rel="noopener">Abrir</a></div></div>
   <div class="box"><h3>Combinado com ${esc(S.biz.nome)}</h3><dl class="dl"><dt>Horário</dt><dd>${resumoHorario(p)}</dd><dt>Comissão</dt><dd>${p.com}%</dd></dl><p class="mut" style="font-size:13px;margin:10px 0 0">Para mudar horário, folgas ou comissão, fale com o responsável.</p></div>${boxPrecos}</div></div>`;
 }
+const boxExcluir = () => `<div class="box" id="aj-excluir"><h3 tabindex="-1">Excluir conta</h3><p class="mut" style="margin-top:0">${dono() ? 'Apaga para sempre o seu login, o negócio e todos os dados dele.' : 'Apaga para sempre o seu login. Os atendimentos que você fez continuam com o negócio.'}</p><div class="acts"><button class="btn perigo" data-act="excluirconta">Excluir conta</button></div></div>`;
 function vAjustes() {
   const b = S.biz;
-  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
+  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê e organiza os seus atendimentos; o financeiro e os cadastros ficam com o responsável.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
   const atalhos = [['aj-dados', 'Negócio'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
   return head('Ajustes') + `<nav class="atalhos" aria-label="Seções de Ajustes">${atalhos.map(([id, t]) => `<button type="button" class="btn s" data-act="irpara" data-id="${id}">${t}</button>`).join('')}</nav><div class="box" id="aj-dados"><h3 tabindex="-1">Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
@@ -744,7 +745,7 @@ function vAjustes() {
   ${boxFid()}${boxModelos()}
   <div class="box" id="aj-link"><h3 tabindex="-1">Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
   ${dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
-  <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>`;
+  <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
 }
 
 /* ================= página pública (cliente sem login) ================= */
@@ -1023,6 +1024,20 @@ const confirmar = (titulo, texto, act, id, botao = 'Confirmar', perigo = false) 
 // Desfaz uma remoção (o cadastro só fica inativo, então dá para trazer de volta)
 const volta = async (tab, id, msg) => { if (await q(db.from(tab).update({ ativo: true }).eq('id', id))) { toast(msg); await recarregar(); } };
 
+// Excluir a conta: mostra o que será apagado e pede a senha de novo
+function mExcluirConta() {
+  const meus = (S?.lista || []).filter(x => x.papel === 'dono'), outros = (S?.lista || []).filter(x => x.papel !== 'dono');
+  const nomes = l => l.map(x => `<b>${esc(x.nome)}</b>`).join(', ');
+  const itens = ['Seu login neste e-mail'];
+  if (meus.length) itens.push(`${meus.length > 1 ? 'Os negócios' : 'O negócio'} ${nomes(meus)}, com agenda, clientes, serviços, equipe, financeiro, logo e fotos`, 'O link de agendamento e os cartões fidelidade, que param de funcionar', 'O acesso da equipe ao negócio, se houver');
+  if (outros.length) itens.push(`Seu acesso à equipe de ${nomes(outros)}. Os atendimentos e o seu cadastro continuam com o negócio`);
+  modal(`<h2>Excluir conta?</h2><p style="margin-bottom:6px">Será apagado para sempre:</p><ul style="margin:0 0 12px;padding-left:20px;line-height:1.5">${itens.map(t => `<li>${t}</li>`).join('')}</ul>
+  <p>Não dá para desfazer nem recuperar os dados. O e-mail ${esc(user?.email || '')} fica livre para criar uma conta nova.</p>
+  <form data-form="excluirconta"><label for="x-senha">Digite sua senha para confirmar</label><input id="x-senha" name="senha" type="password" required autocomplete="current-password">
+  <label class="chk" style="margin-top:14px"><input type="checkbox" name="ciente" required> <span>Entendi que os dados serão apagados para sempre</span></label>
+  <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn perigo">Excluir para sempre</button></div></form>`);
+}
+
 /* ================= render / rotas ================= */
 const VIEWS = { perfil: vPerfil, ganhos: vGanhos, painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, ajustes: vAjustes };
 const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).hidden = x !== id; };
@@ -1156,6 +1171,7 @@ const A = {
   async copylink() { const l = linkPublico(); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
   async sair() { await db.auth.signOut(); },
   trocasenha() { modal(`<h2>Trocar senha</h2>${formSenha()}<div class="acts" style="margin-top:8px"><button class="btn" data-act="close">Cancelar</button></div>`); },
+  excluirconta: () => mExcluirConta(),
   async esqueci() {
     const email = $('#u-email')?.value; const msg = $('#authmsg');
     if (!email) { msg.textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci a senha".'; return; }
@@ -1215,6 +1231,26 @@ const F = {
     const recuperando = ui.recuperar; ui.recuperar = false; close();
     toast('Senha nova salva');
     if (recuperando) { history.replaceState(null, '', location.pathname + '#painel'); render(); }
+  },
+  async excluirconta(v) {
+    if (!v.ciente) { falha('Marque a caixinha para confirmar', '[name=ciente]'); return; }
+    // confere a senha (o banco também exige que ela tenha sido digitada agora há pouco)
+    const { error } = await db.auth.signInWithPassword({ email: user.email, password: v.senha });
+    if (error) { /Invalid login credentials/i.test(error.message) ? falha('Senha incorreta', '[name=senha]') : falha(erroMsg(error)); return; }
+    // logos e fotos saem antes: depois que a conta some, ninguém mais tem permissão para apagar
+    for (const n of (S?.lista || []).filter(x => x.papel === 'dono')) {
+      for (;;) {
+        const l = await db.storage.from('logos').list(n.id, { limit: 100 }); if (l.error) throw l.error;
+        if (!l.data.length) break;
+        const r = await db.storage.from('logos').remove(l.data.map(x => `${n.id}/${x.name}`)); if (r.error) throw r.error;
+        if (!r.data?.length) throw new Error('Não foi possível apagar as imagens do negócio. Tente de novo.');
+      }
+    }
+    if (!await q(db.rpc('excluir_minha_conta'))) return;
+    try { localStorage.removeItem(LS_NEG); } catch (e) { }
+    close(); history.replaceState(null, '', location.pathname + '#inicio');
+    await db.auth.signOut({ scope: 'local' });
+    toast('Conta excluída. Seus dados foram apagados.');
   },
   async comanda(v, id) {
     cmdLer(); const c = ui.cmd, a = byId('ags', id); if (!c || !a) return;
