@@ -220,6 +220,11 @@ function erroMsg(e) {
   const m = e.message || String(e);
   if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos';
   if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada)';
+  // limites do Supabase: 1 e-mail por minuto para cada pessoa e um total por hora para o projeto
+  const seg = m.match(/only request this after (\d+) second/i);
+  if (seg) return `Já enviamos um e-mail agora há pouco. Espere ${seg[1]} ${seg[1] === '1' ? 'segundo' : 'segundos'} para pedir outro.`;
+  if (e.code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'Muitos e-mails foram pedidos agora. Tente de novo daqui a uma hora.';
+  if (e.status === 429 || /rate limit|too many requests/i.test(m)) return 'Muitas tentativas seguidas. Espere um pouco e tente de novo.';
   if (/User already registered/i.test(m)) return 'Este e-mail já tem conta. Use "Entrar".';
   if (/Password should be|password.*(short|at least|weak)/i.test(m)) return `A senha precisa ter pelo menos ${SENHA_MIN} caracteres`;
   if (/should be different|same.*password/i.test(m)) return 'A senha nova precisa ser diferente da antiga';
@@ -424,6 +429,12 @@ function renderAuth(r) {
   if (!configured) { c.innerHTML = `<h2>Falta configurar</h2><p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> do Supabase em <code>SUPABASE_URL</code>.</p>`; return; }
   if (r === 'novasenha') {
     c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Criar senha nova</h2><p class="mut a-sub">Conta ${esc(user?.email || '')}. Escolha a senha que vai usar daqui pra frente.</p>${formSenha()}`;
+    return;
+  }
+  // conta criada, falta confirmar: troca o formulário para ninguém clicar em "Criar conta" de novo
+  if (ui.confirmar) {
+    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2 tabindex="-1">Confirme seu e-mail</h2><p class="a-sub">Enviamos um link para <b style="overflow-wrap:anywhere">${esc(ui.confirmar)}</b>. Abra o e-mail e toque no link para liberar sua conta.</p><p class="mut">Não chegou? Veja também o spam. O remetente é o Supabase, o serviço que cuida do nosso login.</p>
+    <div class="acts" style="margin-top:16px"><button type="button" class="btn p" style="width:100%" data-act="authvoltar" data-id="entrar">Já confirmei, entrar</button><button type="button" class="btn" style="width:100%" data-act="reenviar">Enviar de novo</button></div><p class="msg" id="authmsg" role="status"></p><p class="msg"><a href="#" data-act="authvoltar" data-id="cadastro">Usar outro e-mail</a></p>`;
     return;
   }
   if (r === 'negocio') {
@@ -1172,6 +1183,12 @@ const A = {
   async sair() { await db.auth.signOut(); },
   trocasenha() { modal(`<h2>Trocar senha</h2>${formSenha()}<div class="acts" style="margin-top:8px"><button class="btn" data-act="close">Cancelar</button></div>`); },
   excluirconta: () => mExcluirConta(),
+  authvoltar(r) { ui.confirmar = ''; go(r); },
+  async reenviar(_id, b) {
+    const msg = $('#authmsg'); msg.className = 'msg'; msg.textContent = 'Enviando…'; b.disabled = true;
+    const { error } = await db.auth.resend({ type: 'signup', email: ui.confirmar, options: { emailRedirectTo: location.origin + location.pathname } });
+    b.disabled = false; msg.className = error ? 'msg err' : 'msg'; msg.textContent = error ? erroMsg(error) : 'E-mail enviado de novo. O link anterior deixou de valer.';
+  },
   async esqueci() {
     const email = $('#u-email')?.value; const msg = $('#authmsg');
     if (!email) { msg.textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci a senha".'; return; }
@@ -1200,9 +1217,12 @@ const F = {
     if (f.dataset.modo === 'cadastro') {
       const { data, error } = await db.auth.signUp({ email: v.email, password: v.senha, options: { emailRedirectTo: location.origin + location.pathname } });
       if (error) { msg.className = 'msg err'; msg.textContent = erroMsg(error); return; }
-      if (!data.session) msg.textContent = 'Conta criada! Abra o e-mail que enviamos para confirmar e depois entre.';
+      // e-mail já confirmado antes: o Supabase responde "ok" sem criar nada e sem mandar e-mail
+      if (!data.session && data.user?.identities?.length === 0) { msg.className = 'msg err'; msg.textContent = 'Este e-mail já tem conta. Use "Entrar".'; return; }
+      if (!data.session) { ui.confirmar = v.email; render(); $('#authc h2')?.focus(); }
     } else {
       const { error } = await db.auth.signInWithPassword({ email: v.email, password: v.senha });
+      if (error && /Email not confirmed/i.test(error.message)) { ui.confirmar = v.email; render(); $('#authc h2')?.focus(); return; }
       if (error) { msg.className = 'msg err'; msg.textContent = erroMsg(error); }
     }
   },
@@ -1470,6 +1490,7 @@ addEventListener('hashchange', () => { close(); render(); });
 /* ================= início ================= */
 async function aoMudarSessao(session) {
   user = session?.user || null;
+  if (user) ui.confirmar = '';
   carregando = true; render();
   try { if (user) await carregarNegocio(); else { S = null; semNegocio = false; } }
   catch (e) { falha(erroMsg(e)); console.error(e); }
