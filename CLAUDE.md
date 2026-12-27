@@ -9,7 +9,7 @@ Este arquivo carrega o histórico do projeto, que começou em conversas no claud
 
 ## Onde paramos (27/12/2026)
 Quando o usuário chamar para voltar ao Agendaí, contar este resumo em linguagem simples e perguntar por onde seguir. Atualizar esta seção ao fim de cada etapa.
-- **Site e app:** publicados na versão `agendai-v32` (27/12/2026): convite da equipe sem e-mail, novo acesso para funcionário e biblioteca do Supabase dentro do site. Falta testar o convite e o novo acesso com um link de verdade. Os detalhes de cada função estão em "O que já funciona".
+- **Site e app:** publicados na versão `agendai-v33` (27/12/2026): convite da equipe sem e-mail (reenvio em Equipe > "Reenviar convite"), novo acesso para funcionário e biblioteca do Supabase dentro do site. Falta testar o convite e o novo acesso com um link de verdade. Os detalhes de cada função estão em "O que já funciona".
 - **Vídeos (parados a pedido do usuário):** quatro amostras prontas; ele escolheu o estilo com as peças 3D. Os dois vídeos completos (Instagram 25 s, apresentação 45 s) ainda não foram montados. Plano cena por cena, arquivos e passos para retomar: `C:\Users\Usuário\Documents\agendai-videos\CONTINUAR.md` (fora deste repositório, só neste computador).
 - **Lembretes automáticos:** prontos e desligados. A partir de 27/12 o usuário quer começar os testes com a Meta; ele ainda não tem CNPJ e está procurando parceiro. Passo a passo: `docs/planos/ativar-lembretes.md`.
 - **Antes de divulgar:** envio de e-mail próprio (SMTP) e endereço próprio do site.

@@ -740,7 +740,7 @@ function vEquipe() {
   const acesso = pr => {
     if (pr.uid === user.id) return '<span class="chip concluido">Você</span>';
     const c = S.convites.find(x => x.pro === pr.id);
-    const txt = !c ? (pr.uid ? 'Com acesso' : 'Sem acesso') : c.aceito ? 'Com acesso' : 'Convite enviado';
+    const txt = !c ? (pr.uid ? 'Com acesso' : 'Sem acesso') : c.aceito ? 'Com acesso' : 'Reenviar convite';
     return `<button class="btn s" data-act="acesso" data-id="${pr.id}">${txt}</button>`;
   };
   const dia = ui.eqModo === 'dia', ags = S.ags.filter(a => dia ? a.data === ui.eqDia : inMes(a.data, ui.eqMes));
