@@ -76,6 +76,11 @@ const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 
 const conviteParam = new URLSearchParams(location.search).get('convite') || '';
 const conviteToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conviteParam) ? conviteParam : '';
 let conviteEmail = conviteToken ? '' : conviteParam;
+// novo acesso: link de uso único que o administrador gera para um funcionário criar senha nova (?acesso=<token>)
+const acessoParam = new URLSearchParams(location.search).get('acesso') || '';
+const acessoToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(acessoParam) ? acessoParam : '';
+// link de e-mail do Supabase vencido ou já usado: ele volta com #error=...&error_code=otp_expired
+const linkErro = (() => { const h = new URLSearchParams(location.hash.slice(1)); return h.get('error_code') || h.get('error') || ''; })();
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
@@ -86,6 +91,7 @@ const dono = () => S.papel === 'dono';
 const gestor = dono;
 const PAPEL = { dono: 'Administrador', profissional: 'Funcionário' };
 const linkConvite = c => `${location.origin}${location.pathname}?convite=${c.token}#cadastro`;
+const linkAcesso = t => `${location.origin}${location.pathname}?acesso=${t}`;
 const plano = () => PLANOS.find(p => p.id === S.biz.plano) || PLANOS[0];
 const byId = (arr, id) => S[arr].find(x => x.id === id);
 // Comanda: o atendimento guarda extras (itens), desconto, gorjeta e os pagamentos feitos.
@@ -470,12 +476,13 @@ function renderAuth(r) {
   if (conviteToken && !conviteEmail && !CV.fora) { renderConvite(c); return; }
   const cad = r === 'cadastro';
   c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>${cad ? 'Criar sua conta' : 'Entrar'}</h2><p class="mut a-sub">${cad ? '14 dias grátis. Você não precisa de cartão.' : 'Use o e-mail e a senha da sua conta.'}</p>
+  ${!cad && ui.linkErro ? `<div class="banner" style="margin-bottom:6px" role="status"><span>Esse link do e-mail já foi usado ou venceu. Se pediu a troca de senha mais de uma vez, só o e-mail mais novo funciona. Faz parte da equipe de um negócio? Peça a quem administra um novo acesso pelo app.</span></div>` : ''}
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
   <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
   <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="${cad ? SENHA_MIN : 6}" autocomplete="${cad ? 'new-password' : 'current-password'}">${cad ? `<p class="mut" style="font-size:13px;margin:4px 0 0">Pelo menos ${SENHA_MIN} caracteres.</p>` : ''}
   ${cad ? '<p class="mut" style="font-size:13px;margin:12px 0 0">Ao criar a conta, você concorda com os <a href="termos.html" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>' : ''}
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${cad ? 'Criar conta' : 'Entrar'}</button></div></form>
-  <p class="msg" id="authmsg"></p>
+  <p class="msg" id="authmsg" role="status"></p>
   <p class="msg">${cad ? 'Já tem conta? <a href="#entrar">Entrar</a>' : 'Não tem conta? <a href="#cadastro">Criar conta</a> · <a href="#" data-act="esqueci">Esqueci a senha</a>'}</p>`;
 }
 
@@ -505,6 +512,32 @@ function renderConvite(c) {
   <p class="mut" style="font-size:13px;margin:12px 0 0">Ao entrar, você concorda com os <a href="termos.html" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Criar senha e entrar</button></div></form><p class="msg" id="authmsg" role="status"></p>
   <p class="msg">Já tem conta no Agendaí? <a href="#entrar" data-act="cvconta">Entrar com sua senha</a></p>`;
+}
+
+// Tela do link de novo acesso: o funcionário cria a senha nova (função `convite`, tipo 'acesso')
+const AC = { estado: null, carregando: false, fora: false };
+async function acessoChama(corpo) {
+  const { data, error } = await db.functions.invoke('convite', { body: { tipo: 'acesso', token: acessoToken, ...corpo } });
+  if (error) { let j = null; try { j = await error.context?.json(); } catch (e) { } return j || { erro: 'Sem conexão com o servidor. Tente de novo.' }; }
+  return data || {};
+}
+function renderAcesso(c) {
+  const topo = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a>`;
+  if (!AC.estado) {
+    c.innerHTML = `${topo}<h2>Novo acesso</h2><p class="mut a-sub">Abrindo o link…</p>`;
+    if (!AC.carregando) { AC.carregando = true; acessoChama({ acao: 'ver' }).then(j => { AC.estado = j; AC.carregando = false; render(); }); }
+    return;
+  }
+  const j = AC.estado;
+  if (j.situacao !== 'ok') {
+    c.innerHTML = `${topo}<h2>Link indisponível</h2><p class="a-sub">${j.erro ? esc(j.erro) : 'Este link já foi usado, venceu (vale por 24 horas) ou foi trocado por um mais novo. Peça outro a quem administra o negócio.'}</p><p class="msg"><a href="#entrar" data-act="acsair">Entrar com e-mail e senha</a></p>`;
+    return;
+  }
+  c.innerHTML = `${topo}<h2>Criar senha nova</h2><p class="a-sub">Conta <b style="overflow-wrap:anywhere">${esc(j.email)}</b>, na equipe de <b>${esc(j.negocio)}</b>. Escolha a senha que vai usar daqui pra frente.</p>
+  <form data-form="novoacesso"><input type="email" value="${esc(j.email)}" autocomplete="username" hidden>
+  <label for="ac-s1">Senha nova</label><input id="ac-s1" name="s1" type="password" required minlength="${SENHA_MIN}" autocomplete="new-password"><p class="mut" style="font-size:13px;margin:4px 0 0">Pelo menos ${SENHA_MIN} caracteres. Evite datas e sequências como 12345678.</p>
+  <label for="ac-s2">Repita a senha nova</label><input id="ac-s2" name="s2" type="password" required minlength="${SENHA_MIN}" autocomplete="new-password">
+  <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Salvar senha e entrar</button></div></form><p class="msg" id="authmsg" role="status"></p>`;
 }
 
 /* ================= app (painel) ================= */
@@ -1041,7 +1074,14 @@ function mAcesso(id) {
     <div class="acts"><button class="btn perigo" data-act="delconvite" data-id="${c.id}" style="margin-right:auto">Cancelar convite</button><button class="btn" data-act="copyconvite" data-id="${id}">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msgConvite(pr, c))}">Enviar no WhatsApp</a></div>`);
     return;
   }
-  modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p style="margin-top:0">${c ? `Entra com <b>${esc(c.email)}</b>.` : 'Tem acesso ao app.'}</p><p class="mut">Ao remover, a pessoa deixa de ver o negócio na hora. Os atendimentos dela continuam na agenda.</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="remacesso" data-id="${id}" style="background:var(--red);border-color:var(--red)">Remover acesso</button></div>`);
+  const outro = pr.uid && pr.uid !== user?.id;
+  modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p style="margin-top:0">${c ? `Entra com <b>${esc(c.email)}</b>.` : 'Tem acesso ao app.'}</p>${outro ? '<p class="mut">Esqueceu a senha? Gere um novo acesso e mande o link para a pessoa. Ela cria uma senha nova e já entra, sem depender de e-mail. O link vale por 24 horas e só funciona uma vez.</p>' : ''}<p class="mut">Ao remover, a pessoa deixa de ver o negócio na hora. Os atendimentos dela continuam na agenda.</p><div class="acts"><button class="btn perigo" data-act="remacesso" data-id="${id}" style="margin-right:auto">Remover acesso</button><button class="btn" data-act="close">Voltar</button>${outro ? `<button class="btn p" data-act="novoacesso" data-id="${id}">Gerar novo acesso</button>` : ''}</div>`);
+}
+const msgAcesso = (pr, t) => `Olá, ${pr.nome.split(' ')[0]}! Aqui está o link para criar uma senha nova no Agendaí e voltar a entrar na equipe de ${S.biz.nome}. Ele vale por 24 horas e só funciona uma vez: ${linkAcesso(t)}`;
+function mNovoAcesso(id, t) {
+  const pr = byId('equipe', id); ui.acessoMsg = msgAcesso(pr, t);
+  modal(`<h2>Novo acesso de ${esc(pr.nome)}</h2><p style="margin-top:0">Mande este link só para ${esc(pr.nome.split(' ')[0])}. Quem abrir o link cria a senha da conta dela. Vale por 24 horas, só funciona uma vez, e os links anteriores deixaram de valer.</p><p class="mut" style="overflow-wrap:anywhere;font-size:13px">${esc(linkAcesso(t))}</p>
+  <div class="acts"><button class="btn" data-act="close" style="margin-right:auto">Fechar</button><button class="btn" data-act="copyacesso">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(ui.acessoMsg)}">Enviar no WhatsApp</a></div>`);
 }
 const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convidado para a equipe de ${S.biz.nome} no Agendaí. Abra este link e crie sua senha para entrar (e-mail ${c.email}): ${linkConvite(c)}`;
 const confirmar = (titulo, texto, act, id, botao = 'Confirmar', perigo = false) => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn ${perigo ? 'perigo' : 'p'}" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
@@ -1068,6 +1108,7 @@ const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).
 function render() {
   if (K.token) { show('pub'); renderCartao(); return; }
   if (P.slug) { show('pub'); renderPub(); return; }
+  if (configured && acessoToken && !AC.fora) { show('auth'); artAuth('entrar'); renderAcesso($('#authc')); return; }
   let r = location.hash.slice(1) || 'inicio';
   // seções da página inicial: o link leva até a seção, sem sair da página
   if (['inicio', 'planos', 'como-funciona', 'duvidas'].includes(r)) {
@@ -1169,6 +1210,9 @@ const A = {
   delconvite(id) { confirmar('Cancelar convite?', 'O link enviado deixa de funcionar. Para dar acesso depois, será preciso criar um convite novo.', 'delconviteok', id, 'Cancelar convite', true); },
   async delconviteok(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
   async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c)); } },
+  async novoacesso(id, b) { if (b) b.disabled = true; const t = await q(db.rpc('gerar_novo_acesso', { p_profissional: id })); if (b) b.disabled = false; if (typeof t === 'string') mNovoAcesso(id, t); },
+  async copyacesso() { const t = ui.acessoMsg || ''; try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(t); } },
+  acsair() { AC.fora = true; history.replaceState(null, '', location.pathname + '#entrar'); render(); },
   remacesso(id) { confirmar('Remover acesso?', `${esc(byId('equipe', id)?.nome)} não vai mais conseguir entrar neste negócio.`, 'remacessook', id, 'Remover acesso', true); },
   async remacessook(id) { close(); if (await q(db.rpc('remover_acesso', { p_profissional: id }))) { toast('Acesso removido'); await recarregar(); } },
   trocarneg() { modal(`<h2>Trocar de negócio</h2>${S.lista.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b><small>${PAPEL[x.papel]}</small></div>${x.id === S.biz.id ? '<span class="chip concluido">Aberto</span>' : `<button class="btn s p" data-act="abrirneg" data-id="${x.id}">Abrir</button>`}</div>`).join('')}<div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Fechar</button></div>`); },
@@ -1206,11 +1250,27 @@ const A = {
     const { error } = await db.auth.resend({ type: 'signup', email: ui.confirmar, options: { emailRedirectTo: location.origin + location.pathname } });
     b.disabled = false; msg.className = error ? 'msg err' : 'msg'; msg.textContent = error ? erroMsg(error) : 'E-mail enviado de novo. O link anterior deixou de valer.';
   },
+  // um pedido por vez e uma espera depois: cada pedido gasta um dos poucos e-mails por hora do Supabase
+  // e invalida o link do e-mail anterior
   async esqueci() {
-    const email = $('#u-email')?.value; const msg = $('#authmsg');
-    if (!email) { msg.textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci a senha".'; return; }
+    const email = ($('#u-email')?.value || '').trim(); const msg = $('#authmsg'); if (!msg) return;
+    if (!email) { msg.className = 'msg err'; msg.textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci a senha".'; return; }
+    if (ui.esqueciEnviando) return;
+    const falta = Math.ceil(((ui.esqueciAte || 0) - Date.now()) / 1000);
+    if (falta > 0) { msg.className = 'msg'; msg.textContent = `${ui.esqueciTexto} Para pedir de novo, espere ${falta > 90 ? Math.ceil(falta / 60) + ' minutos' : falta + ' segundos'}.`; return; }
+    ui.esqueciEnviando = true; msg.className = 'msg'; msg.textContent = 'Enviando…';
     const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-    msg.textContent = error ? erroMsg(error) : 'Enviamos um link para redefinir sua senha.';
+    ui.esqueciEnviando = false;
+    const equipe = ' Faz parte da equipe de um negócio? Peça a quem administra um novo acesso pelo app.';
+    if (error) {
+      const limite = error.status === 429 || /rate limit/i.test(error.message || '');
+      ui.esqueciAte = Date.now() + (limite ? 5 * 60000 : 0);
+      ui.esqueciTexto = erroMsg(error) + (limite ? equipe : '');
+    } else {
+      ui.esqueciAte = Date.now() + 60000;
+      ui.esqueciTexto = `Enviamos um link para ${email}. Abra só o e-mail mais novo: cada pedido cancela o link anterior.${equipe}`;
+    }
+    const m = $('#authmsg'); if (m) { m.className = error ? 'msg err' : 'msg'; m.textContent = ui.esqueciTexto; }
   },
   psrv(id) { P.srv = id; P.hora = null; P.slots = []; const ap = prosDo(id); if (P.pro !== 'any' && !ap.some(x => x.id === P.pro)) P.pro = ap.length === 1 ? ap[0].id : 'any'; else if (P.pro === 'any' && ap.length === 1) P.pro = ap[0].id; pubAjustaDia(); if (P.data) pubSlots(); else renderPub(); },
   ppro(id) { P.pro = id; P.proOk = true; const x = proPub(id); if (P.srv && x && x.servicos?.length && !x.servicos.includes(P.srv)) { P.srv = null; P.hora = null; P.slots = []; } pubAjustaDia(); if (P.data && P.srv) pubSlots(); else renderPub(); },
@@ -1253,6 +1313,20 @@ const F = {
     if (!j.ok) { msg.className = 'msg err'; msg.textContent = j.erro || 'Não foi possível criar a conta agora.'; return; }
     const { error } = await db.auth.signInWithPassword({ email: j.email, password: v.s1 });
     if (error) { msg.className = 'msg err'; msg.textContent = erroMsg(error); }
+  },
+  async novoacesso(v) {
+    const msg = $('#authmsg'); msg.className = 'msg';
+    if ((v.s1 || '').length < SENHA_MIN) { falha(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres`, '[name=s1]'); return; }
+    if (v.s1 !== v.s2) { falha('As duas senhas estão diferentes', '[name=s2]'); return; }
+    msg.textContent = 'Salvando…';
+    const j = await acessoChama({ acao: 'salvar', senha: v.s1 });
+    if (j.situacao === 'invalido') { AC.estado = j; render(); return; }
+    if (!j.ok) { msg.textContent = ''; falha(j.erro || 'Não foi possível salvar a senha agora.'); return; }
+    AC.fora = true; ui.linkErro = '';
+    if (user) await db.auth.signOut({ scope: 'local' });
+    history.replaceState(null, '', location.pathname + '#painel');
+    const { error } = await db.auth.signInWithPassword({ email: j.email, password: v.s1 });
+    if (error) { go('entrar'); toast('Senha nova salva. Entre com ela.'); } else toast('Senha nova salva');
   },
   async onb(v) {
     const id = uuid(), base = slugify(v.nome);
@@ -1510,7 +1584,7 @@ addEventListener('hashchange', () => { close(); render(); });
 /* ================= início ================= */
 async function aoMudarSessao(session) {
   user = session?.user || null;
-  if (user) ui.confirmar = '';
+  if (user) { ui.confirmar = ''; ui.linkErro = ''; }
   carregando = true; render();
   try { if (user) await carregarNegocio(); else { S = null; semNegocio = false; } }
   catch (e) { falha(erroMsg(e)); console.error(e); }
@@ -1525,6 +1599,7 @@ async function iniciar() {
   if (K.token) { render(); await cartaoIniciar(); return; }
   if (slug) { P.slug = slug; render(); await pubIniciar(slug); return; }
   carregarPlanos().then(() => { if (!$('#land').hidden) renderLand(); });
+  if (linkErro) { ui.linkErro = linkErro; db.auth.getSession().finally(() => { if (/error/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#entrar'); render(); }); }
   render();
   let ultimo = null;
   db.auth.onAuthStateChange((ev, session) => {
