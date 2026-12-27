@@ -84,6 +84,9 @@ const linkErro = (() => { const h = new URLSearchParams(location.hash.slice(1));
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { } };
+// quem abriu o link de "Esqueci a senha" e ainda não salvou a senha nova (guarda o id da conta)
+const LS_SENHA = 'agendai_senha_pendente';
 
 const seg = () => SEG[S?.biz.tipo] || SEG.outros;
 // administrador = quem criou o negócio (papel 'dono' no banco); a equipe entra só como funcionário
@@ -236,8 +239,9 @@ function erroMsg(e) {
   if (e.code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'Muitos e-mails foram pedidos agora. Tente de novo daqui a uma hora.';
   if (e.status === 429 || /rate limit|too many requests/i.test(m)) return 'Muitas tentativas seguidas. Espere um pouco e tente de novo.';
   if (/User already registered/i.test(m)) return 'Este e-mail já tem conta. Use "Entrar".';
-  if (/Password should be|password.*(short|at least|weak)/i.test(m)) return `A senha precisa ter pelo menos ${SENHA_MIN} caracteres`;
+  // "New password should be different" também contém "password should be": tem que vir antes
   if (/should be different|same.*password/i.test(m)) return 'A senha nova precisa ser diferente da antiga';
+  if (/Password should be|password.*(short|at least|weak)/i.test(m)) return `A senha precisa ter pelo menos ${SENHA_MIN} caracteres`;
   if (/reauthenticat/i.test(m)) return 'Por segurança, saia da conta, entre de novo e depois troque a senha';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
   // mensagens das nossas funções do banco já vêm em português; o resto vira um texto claro
@@ -452,7 +456,7 @@ function renderAuth(r) {
   artAuth(r);
   if (!configured) { c.innerHTML = `<h2>Falta configurar</h2><p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> do Supabase em <code>SUPABASE_URL</code>.</p>`; return; }
   if (r === 'novasenha') {
-    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Criar senha nova</h2><p class="mut a-sub">Conta ${esc(user?.email || '')}. Escolha a senha que vai usar daqui pra frente.</p>${formSenha()}`;
+    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Criar senha nova</h2><p class="mut a-sub">Conta ${esc(user?.email || '')}. Escolha a senha que vai usar daqui pra frente.</p>${formSenha()}<p class="msg">Lembrou a senha? <a href="#" data-act="sair">Sair e entrar com ela</a></p>`;
     return;
   }
   // conta criada, falta confirmar: troca o formulário para ninguém clicar em "Criar conta" de novo
@@ -1349,8 +1353,8 @@ const F = {
     if ((v.s1 || '').length < SENHA_MIN) { falha(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres`, '[name=s1]'); return; }
     if (v.s1 !== v.s2) { falha('As duas senhas não são iguais. Digite a mesma senha nos dois campos.', '[name=s2]'); return; }
     const { error } = await db.auth.updateUser({ password: v.s1 });
-    if (error) { falha(erroMsg(error)); return; }
-    const recuperando = ui.recuperar; ui.recuperar = false; close();
+    if (error) { falha(ui.recuperar && /reauthenticat/i.test(error.message || '') ? 'O prazo para criar a senha acabou. Saia e peça outro link em "Esqueci a senha".' : erroMsg(error)); return; }
+    const recuperando = ui.recuperar; ui.recuperar = false; lsDel(LS_SENHA); close();
     toast('Senha nova salva');
     if (recuperando) { history.replaceState(null, '', location.pathname + '#painel'); render(); }
   },
@@ -1605,7 +1609,11 @@ async function iniciar() {
   db.auth.onAuthStateChange((ev, session) => {
     const uid = session?.user?.id || null;
     // link de "Esqueci a senha": a pessoa entra e precisa criar a senha nova antes de usar o app
-    if (ev === 'PASSWORD_RECOVERY') { ui.recuperar = true; if (uid === ultimo) { render(); return; } }
+    // (a pendência fica guardada: fechar a tela e voltar não deixa entrar sem criar a senha)
+    if (ev === 'PASSWORD_RECOVERY') lsSet(LS_SENHA, uid);
+    if (!uid) { lsDel(LS_SENHA); ui.recuperar = false; }
+    else if (ev === 'PASSWORD_RECOVERY' || lsGet(LS_SENHA) === uid) ui.recuperar = true;
+    if (ev === 'PASSWORD_RECOVERY' && uid === ultimo) { render(); return; }
     if (ev === 'TOKEN_REFRESHED' || (ev !== 'SIGNED_OUT' && uid === ultimo && ev !== 'INITIAL_SESSION')) return;
     ultimo = uid;
     setTimeout(() => aoMudarSessao(session), 0);   // evita travar o cliente do Supabase
