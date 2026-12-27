@@ -72,7 +72,10 @@ let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
 const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar', eqModo: 'mes', eqDia: today(), eqMes: today().slice(0, 7) };
-const conviteEmail = new URLSearchParams(location.search).get('convite') || '';
+// convite da equipe: link novo leva o token secreto (?convite=<token>); link antigo levava o e-mail
+const conviteParam = new URLSearchParams(location.search).get('convite') || '';
+const conviteToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conviteParam) ? conviteParam : '';
+let conviteEmail = conviteToken ? '' : conviteParam;
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
@@ -82,7 +85,7 @@ const seg = () => SEG[S?.biz.tipo] || SEG.outros;
 const dono = () => S.papel === 'dono';
 const gestor = dono;
 const PAPEL = { dono: 'Administrador', profissional: 'Funcionário' };
-const linkConvite = email => `${location.origin}${location.pathname}?convite=${encodeURIComponent(email)}#cadastro`;
+const linkConvite = c => `${location.origin}${location.pathname}?convite=${c.token}#cadastro`;
 const plano = () => PLANOS.find(p => p.id === S.biz.plano) || PLANOS[0];
 const byId = (arr, id) => S[arr].find(x => x.id === id);
 // Comanda: o atendimento guarda extras (itens), desconto, gorjeta e os pagamentos feitos.
@@ -305,7 +308,7 @@ async function carregarTudo() {
   S.produtos = pd.map(x => ({ id: x.id, nome: x.nome, preco: +x.preco }));
   S.servicos = sv.map(s => ({ id: s.id, nome: s.nome, dur: s.duracao_min, preco: +s.preco, ret: s.retorno_dias || null }));
   S.equipe = pr.map(p => ({ id: p.id, nome: p.nome, com: +p.comissao, uid: p.user_id, foto: p.foto_url || '', apres: p.apresentacao || '', whats: p.whatsapp || '', dias: p.dias?.length ? p.dias : null, abre: p.abre?.slice(0, 5) || '', fecha: p.fecha?.slice(0, 5) || '', servs: p.servicos || [], precos: p.precos || {} }));
-  S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em }));
+  S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em, token: c.token }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '', avL: !!c.aceita_lembrete, avLEm: c.aceite_lembrete_em || '', avLOrig: c.aceite_lembrete_origem || '', resg: c.fidelidade_resgates || 0, token: c.cartao_token, retAv: c.retorno_avisado_em || '' }));
   S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, lemb: a.lembrete_em, conf: a.confirmado_em, env: S.envios.find(e => e.agendamento_id === a.id && +new Date(e.inicio) === +new Date(a.inicio)) || null }));
@@ -464,6 +467,7 @@ function renderAuth(r) {
     <p class="msg"><a href="#" data-act="sair">Sair da conta</a> · <a href="#" data-act="excluirconta">Excluir conta</a></p>`;
     return;
   }
+  if (conviteToken && !conviteEmail && !CV.fora) { renderConvite(c); return; }
   const cad = r === 'cadastro';
   c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>${cad ? 'Criar sua conta' : 'Entrar'}</h2><p class="mut a-sub">${cad ? '14 dias grátis. Você não precisa de cartão.' : 'Use o e-mail e a senha da sua conta.'}</p>
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
@@ -473,6 +477,34 @@ function renderAuth(r) {
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${cad ? 'Criar conta' : 'Entrar'}</button></div></form>
   <p class="msg" id="authmsg"></p>
   <p class="msg">${cad ? 'Já tem conta? <a href="#entrar">Entrar</a>' : 'Não tem conta? <a href="#cadastro">Criar conta</a> · <a href="#" data-act="esqueci">Esqueci a senha</a>'}</p>`;
+}
+
+// Tela do link de convite: a pessoa só escolhe a senha; a conta nasce confirmada (função `convite` no Supabase)
+const CV = { estado: null, carregando: false, fora: false };
+async function conviteChama(corpo) {
+  const { data, error } = await db.functions.invoke('convite', { body: { token: conviteToken, ...corpo } });
+  if (error) { let j = null; try { j = await error.context?.json(); } catch (e) { } return j || { erro: 'Sem conexão com o servidor. Tente de novo.' }; }
+  return data || {};
+}
+function renderConvite(c) {
+  const topo = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a>`;
+  if (!CV.estado) {
+    c.innerHTML = `${topo}<h2>Convite para a equipe</h2><p class="mut a-sub">Abrindo o convite…</p>`;
+    if (!CV.carregando) { CV.carregando = true; conviteChama({ acao: 'ver' }).then(j => { CV.estado = j; CV.carregando = false; if (j.situacao === 'existe' || j.situacao === 'aceito') { conviteEmail = j.email; location.hash = 'entrar'; } render(); }); }
+    return;
+  }
+  const j = CV.estado;
+  if (j.situacao !== 'nova') {
+    c.innerHTML = `${topo}<h2>Convite indisponível</h2><p class="a-sub">${j.erro ? esc(j.erro) : 'Este convite foi cancelado ou não existe mais. Peça um link novo a quem te convidou.'}</p><p class="msg"><a href="#entrar" data-act="cvsair">Entrar com e-mail e senha</a></p>`;
+    return;
+  }
+  c.innerHTML = `${topo}<h2>Entrar na equipe</h2><p class="a-sub">Você foi convidado para a equipe de <b>${esc(j.negocio)}</b>. Crie sua senha para entrar.</p>
+  <form data-form="aceitarconvite"><label for="cv-mail">E-mail</label><input id="cv-mail" type="email" value="${esc(j.email)}" readonly autocomplete="username">
+  <label for="cv-s1">Crie uma senha</label><input id="cv-s1" name="s1" type="password" required minlength="${SENHA_MIN}" autocomplete="new-password"><p class="mut" style="font-size:13px;margin:4px 0 0">Pelo menos ${SENHA_MIN} caracteres. Evite datas e sequências como 12345678.</p>
+  <label for="cv-s2">Repita a senha</label><input id="cv-s2" name="s2" type="password" required minlength="${SENHA_MIN}" autocomplete="new-password">
+  <p class="mut" style="font-size:13px;margin:12px 0 0">Ao entrar, você concorda com os <a href="termos.html" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>
+  <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Criar senha e entrar</button></div></form><p class="msg" id="authmsg" role="status"></p>
+  <p class="msg">Já tem conta no Agendaí? <a href="#entrar" data-act="cvconta">Entrar com sua senha</a></p>`;
 }
 
 /* ================= app (painel) ================= */
@@ -1005,13 +1037,13 @@ function mAcesso(id) {
     return;
   }
   if (c && !c.aceito) {
-    modal(`<h2>Convite de ${esc(pr.nome)}</h2><p style="margin-top:0">Convite para <b>${esc(c.email)}</b>. Ainda não foi aceito.</p><p class="mut">Envie o link para a pessoa. Ela cria a conta com esse e-mail, confirma pelo e-mail que receber e já entra na equipe.</p><p class="mut" style="overflow-wrap:anywhere;font-size:13px">${esc(linkConvite(c.email))}</p>
+    modal(`<h2>Convite de ${esc(pr.nome)}</h2><p style="margin-top:0">Convite para <b>${esc(c.email)}</b>. Ainda não foi aceito.</p><p class="mut">Envie o link para a pessoa. Ela abre o link, cria a senha e já entra na equipe, sem precisar confirmar e-mail.</p><p class="mut" style="overflow-wrap:anywhere;font-size:13px">${esc(linkConvite(c))}</p>
     <div class="acts"><button class="btn perigo" data-act="delconvite" data-id="${c.id}" style="margin-right:auto">Cancelar convite</button><button class="btn" data-act="copyconvite" data-id="${id}">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msgConvite(pr, c))}">Enviar no WhatsApp</a></div>`);
     return;
   }
   modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p style="margin-top:0">${c ? `Entra com <b>${esc(c.email)}</b>.` : 'Tem acesso ao app.'}</p><p class="mut">Ao remover, a pessoa deixa de ver o negócio na hora. Os atendimentos dela continuam na agenda.</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn p" data-act="remacesso" data-id="${id}" style="background:var(--red);border-color:var(--red)">Remover acesso</button></div>`);
 }
-const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convidado para a equipe de ${S.biz.nome} no Agendaí. Crie sua conta com o e-mail ${c.email} neste link: ${linkConvite(c.email)}`;
+const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convidado para a equipe de ${S.biz.nome} no Agendaí. Abra este link e crie sua senha para entrar (e-mail ${c.email}): ${linkConvite(c)}`;
 const confirmar = (titulo, texto, act, id, botao = 'Confirmar', perigo = false) => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn ${perigo ? 'perigo' : 'p'}" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
 // Desfaz uma remoção (o cadastro só fica inativo, então dá para trazer de volta)
 const volta = async (tab, id, msg) => { if (await q(db.from(tab).update({ ativo: true }).eq('id', id))) { toast(msg); await recarregar(); } };
@@ -1136,7 +1168,7 @@ const A = {
   eqmodo(m) { ui.eqModo = m; render(); $(`[data-act=eqmodo][data-id=${m}]`)?.focus(); },
   delconvite(id) { confirmar('Cancelar convite?', 'O link enviado deixa de funcionar. Para dar acesso depois, será preciso criar um convite novo.', 'delconviteok', id, 'Cancelar convite', true); },
   async delconviteok(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
-  async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c.email)); } },
+  async copyconvite(id) { const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id); const t = msgConvite(pr, c); try { await navigator.clipboard.writeText(t); toast('Mensagem copiada'); } catch (e) { toast(linkConvite(c)); } },
   remacesso(id) { confirmar('Remover acesso?', `${esc(byId('equipe', id)?.nome)} não vai mais conseguir entrar neste negócio.`, 'remacessook', id, 'Remover acesso', true); },
   async remacessook(id) { close(); if (await q(db.rpc('remover_acesso', { p_profissional: id }))) { toast('Acesso removido'); await recarregar(); } },
   trocarneg() { modal(`<h2>Trocar de negócio</h2>${S.lista.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b><small>${PAPEL[x.papel]}</small></div>${x.id === S.biz.id ? '<span class="chip concluido">Aberto</span>' : `<button class="btn s p" data-act="abrirneg" data-id="${x.id}">Abrir</button>`}</div>`).join('')}<div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Fechar</button></div>`); },
@@ -1167,6 +1199,8 @@ const A = {
   trocasenha() { modal(`<h2>Trocar senha</h2>${formSenha()}<div class="acts" style="margin-top:8px"><button class="btn" data-act="close">Cancelar</button></div>`); },
   excluirconta: () => mExcluirConta(),
   authvoltar(r) { ui.confirmar = ''; go(r); },
+  cvsair() { CV.fora = true; conviteEmail = ''; go('entrar'); },
+  cvconta() { conviteEmail = CV.estado?.email || ''; go('entrar'); },
   async reenviar(_id, b) {
     const msg = $('#authmsg'); msg.className = 'msg'; msg.textContent = 'Enviando…'; b.disabled = true;
     const { error } = await db.auth.resend({ type: 'signup', email: ui.confirmar, options: { emailRedirectTo: location.origin + location.pathname } });
@@ -1208,6 +1242,17 @@ const F = {
       if (error && /Email not confirmed/i.test(error.message)) { ui.confirmar = v.email; render(); $('#authc h2')?.focus(); return; }
       if (error) { msg.className = 'msg err'; msg.textContent = erroMsg(error); }
     }
+  },
+  async aceitarconvite(v) {
+    const msg = $('#authmsg'); msg.className = 'msg';
+    if ((v.s1 || '').length < SENHA_MIN) { falha(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres`, '[name=s1]'); return; }
+    if (v.s1 !== v.s2) { falha('As duas senhas estão diferentes', '[name=s2]'); return; }
+    msg.textContent = 'Criando sua conta…';
+    const j = await conviteChama({ acao: 'aceitar', senha: v.s1 });
+    if (j.situacao === 'existe' || j.situacao === 'aceito') { conviteEmail = j.email; CV.estado = j; go('entrar'); toast('Você já tem conta. Entre com sua senha.'); return; }
+    if (!j.ok) { msg.className = 'msg err'; msg.textContent = j.erro || 'Não foi possível criar a conta agora.'; return; }
+    const { error } = await db.auth.signInWithPassword({ email: j.email, password: v.s1 });
+    if (error) { msg.className = 'msg err'; msg.textContent = erroMsg(error); }
   },
   async onb(v) {
     const id = uuid(), base = slugify(v.nome);
@@ -1471,7 +1516,7 @@ async function aoMudarSessao(session) {
   catch (e) { falha(erroMsg(e)); console.error(e); }
   carregando = false;
   const r = location.hash.slice(1);
-  if (user && conviteEmail) history.replaceState(null, '', location.pathname + location.hash);
+  if (user && conviteParam) history.replaceState(null, '', location.pathname + location.hash);
   if (user && ['entrar', 'cadastro', ''].includes(r)) go('painel'); else render();
 }
 async function iniciar() {
