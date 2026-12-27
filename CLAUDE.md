@@ -7,11 +7,20 @@ Este arquivo carrega o histórico do projeto, que começou em conversas no claud
 - Objetivo do produto: que o Agendaí fique bastante famoso e seja vendido por assinatura para vários tipos de negócio.
 - Antes de mudanças grandes de visual, mostrar a proposta e esperar aprovação. Sempre deixar backup do que for substituído.
 
+## Onde paramos (27/12/2026)
+Quando o usuário chamar para voltar ao Agendaí, contar este resumo em linguagem simples e perguntar por onde seguir. Atualizar esta seção ao fim de cada etapa.
+- **Site e app:** publicados na versão `agendai-v32` (27/12/2026): convite da equipe sem e-mail, novo acesso para funcionário e biblioteca do Supabase dentro do site. Falta testar o convite e o novo acesso com um link de verdade. Os detalhes de cada função estão em "O que já funciona".
+- **Vídeos (parados a pedido do usuário):** quatro amostras prontas; ele escolheu o estilo com as peças 3D. Os dois vídeos completos (Instagram 25 s, apresentação 45 s) ainda não foram montados. Plano cena por cena, arquivos e passos para retomar: `C:\Users\Usuário\Documents\agendai-videos\CONTINUAR.md` (fora deste repositório, só neste computador).
+- **Lembretes automáticos:** prontos e desligados. A partir de 27/12 o usuário quer começar os testes com a Meta; ele ainda não tem CNPJ e está procurando parceiro. Passo a passo: `docs/planos/ativar-lembretes.md`.
+- **Antes de divulgar:** envio de e-mail próprio (SMTP) e endereço próprio do site.
+- **Cobrança da assinatura:** só quando o usuário pedir.
+- **Publicar (push na `main`):** pedir o ok do usuário a cada vez.
+
 ## O produto
 App de agendamento por assinatura (inspirado em Booksy e Minha Agenda), responsivo e instalável no celular (PWA), para 8 ramos: beleza, barbearia, saúde, pet, fitness, aulas, automotivo e outros.
 
 - Site no ar: https://antonny9marcos-ops.github.io/agendai/ (GitHub Pages, branch `main`).
-- Código: `index.html` (todo o CSS), `app.js` (toda a lógica, JS puro com módulos ES), `config.js` (URL e chave publishable do Supabase), `sw.js` (cache; aumente a versão `agendai-vN` a cada publicação), `manifest.json`, `logo.svg`, `icon-192.png`, `icon-512.png`.
+- Código: `index.html` (todo o CSS), `app.js` (toda a lógica, JS puro com módulos ES), `config.js` (URL e chave publishable do Supabase), `vendor/supabase.js` (biblioteca do Supabase guardada no site desde 27/12/2026, porque o jsDelivr passou a bloquear pedidos com erro 403 e o app não abria; como atualizar: `vendor/LEIA-ME.md`; não voltar a carregar código de site externo), `sw.js` (cache; aumente a versão `agendai-vN` a cada publicação), `manifest.json`, `logo.svg`, `icon-192.png`, `icon-512.png`.
 - Banco: Supabase, projeto **Projeto_Agenda** (ref `nmwooowqezuvimrbggsi`, região sa-east-1). Estrutura em `supabase_schema.sql` + `migracao_login_equipe.sql` + `migracao_consentimento.sql` + `migracao_retorno_fidelidade.sql` + `migracao_logo.sql` + `migracao_perfil_equipe.sql` (todos já aplicados no projeto real) + `migracao_base_segura.sql` (limites do link público e ajustes de desempenho; aplicada em 22/12/2026 como migração `base_segura`) + `migracao_comanda.sql` (comanda, produtos, pagamentos; 22/12/2026, migração `comanda`) + `migracao_precos_profissional.sql` (preço e tempo por profissional; 22/12/2026, migração `precos_profissional`) + `migracao_excluir_conta.sql` (excluir a própria conta; 24/12/2026, migração `excluir_conta`) + `migracao_um_administrador.sql` (24/12/2026, migração `um_administrador`) + `migracao_lembretes_automaticos.sql` (24/12/2026, migração `lembretes_automaticos`).
 - Publicar = commit + push na `main`.
 
