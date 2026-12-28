@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Agendaí · Agenda online com link para seus clientes</title>
 <meta name="description" content="Agenda online para salões, barbearias, clínicas, pet shops, personal trainers e professores. Seu cliente marca o horário pelo link, sem instalar nada, e você manda o lembrete pelo WhatsApp com um toque. Teste grátis por 14 dias, sem cartão.">
 <link rel="canonical" href="https://antonny9marcos-ops.github.io/agendai/">
@@ -176,7 +176,7 @@ h2.sec{font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:
 .row.prox{background:color-mix(in srgb,var(--gold) 12%,transparent);margin:0 -16px;padding-inline:16px}
 .ag .h{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .colch{display:flex;align-items:flex-end;gap:3px;height:140px;border-bottom:1px solid var(--line)}.colch i{flex:1;background:var(--sl);border-radius:3px 3px 0 0;min-height:2px}.colch i.hi{background:var(--gold)}
-@media(max-width:900px){#app{grid-template-columns:minmax(0,1fr)}#side{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;overflow-x:auto;padding:6px;z-index:20;border-top:1px solid var(--line)}#side .logo,#side .biz{display:none}.nav{flex:none;font-size:14px;padding:0 12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi{padding:14px}.kpi b{font-size:21px}.kpi span{font-size:11px;letter-spacing:.06em}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){#app{grid-template-columns:minmax(0,1fr)}#side{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi{padding:14px}.kpi b{font-size:21px}.kpi span{font-size:11px;letter-spacing:.06em}.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .agc{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .agcol{background:var(--surface-sunk);border-radius:16px;padding:12px}.agcol>b{display:block;margin-bottom:8px}
@@ -189,7 +189,7 @@ h2.sec{font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:
 .banner{background:var(--brand-noir);color:#f2ece2;border-radius:16px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
 .banner .btn{background:var(--gold);border-color:var(--gold);color:#1b1712}
 </style>
-<div id="app" hidden><button type="button" class="pular" data-act="pular">Pular para o conteúdo</button><aside id="side" aria-label="Menu"></aside><main id="view"></main></div>
+<div id="app" hidden><button type="button" class="pular" data-act="pular">Pular para o conteúdo</button><aside id="side" aria-label="Menu"></aside><main id="view"></main><nav id="doca" aria-label="Menu"></nav></div>
 
 <style>
 #pub{max-width:760px;margin:auto;padding:0 16px 60px}

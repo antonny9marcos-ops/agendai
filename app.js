@@ -550,6 +550,135 @@ const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lemb
 function renderSide(r) {
   $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}"${k === r ? ' aria-current="page"' : ''}>${t}</a>`).join('')}${gestor() ? `<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a>` : ''}<div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
 }
+/* ================= cápsula: menu do celular =================
+   Fica montada entre uma tela e outra (só muda o que precisa) para a bolha e a gaveta poderem se mover. */
+const DICO = {
+  painel: '<rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/>',
+  agenda: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
+  clientes: '<circle cx="9" cy="8.5" r="3.5"/><path d="M3 19.5c.6-3.4 3-5 6-5s5.4 1.6 6 5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.5 15c2 .7 3.2 2.2 3.5 4.5"/>',
+  lembretes: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4"/>',
+  servicos: '<path d="M4.5 4.5H11l8.5 8.5-7 7L4 11.5z"/><circle cx="8.3" cy="8.7" r="1.2"/>',
+  equipe: '<rect x="5" y="6" width="14" height="14" rx="3"/><path d="M10 3.5h4V8h-4z"/><circle cx="12" cy="12.3" r="1.8"/><path d="M8.8 17c.6-1.5 1.7-2.2 3.2-2.2s2.6.7 3.2 2.2"/>',
+  financeiro: '<path d="M16 7.5V5H5.5a1.5 1.5 0 0 0 0 3H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5M16 13.5h.1"/>',
+  ajustes: '<path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.5" cy="8" r="2.3"/><circle cx="9.5" cy="16" r="2.3"/>',
+  link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/>',
+  trocar: '<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>',
+  mais: '<path d="M4 7h16M4 12h16M4 17h10"/>', soma: '<path d="M12 5v14M5 12h14"/>',
+  comanda: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9.5 8.5h5M9.5 12.5h5"/>'
+};
+const dic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${DICO[k]}</svg>`;
+const DC = { p: 0, engole: false, assin: '', rota: '', fixos: [], y: 0 };
+const noCelular = matchMedia('(max-width:900px)'), menosMov = matchMedia('(prefers-reduced-motion: reduce)');
+const dPoe = v => { DC.p = v; $('#doca').style.setProperty('--dp', v); };
+function dAbre(v, foco) {
+  const g = $('#d-gav'), m = $('#d-mais'), d = $('#doca'); if (!g) { $('#view').inert = false; return; }
+  dPoe(v ? 1 : 0); d.classList.toggle('ab', v); if (v) { d.classList.remove('enc'); dNovo(false); }
+  g.inert = !v; $('#view').inert = v; m.setAttribute('aria-expanded', String(v));
+  if (foco) (v ? g.querySelector('a,button') : m)?.focus();
+}
+function dNovo(v, foco) {
+  const n = $('#d-novo'), b = $('#d-soma'); if (!n) return;
+  n.classList.toggle('on', v); n.inert = !v; b.setAttribute('aria-expanded', String(v));
+  if (foco) (v ? n.querySelector('button') : b).focus();
+}
+// segue o dedo pela janela inteira, mesmo quando ele sai do menu
+function rastro(el, ini, move, fim) {
+  el.addEventListener('pointerdown', e => {
+    if (e.button || !e.isPrimary) return; ini(e);
+    const c = new AbortController(), o = { signal: c.signal }, id = e.pointerId, f = ok => v => { if (v.pointerId === id) { c.abort(); fim(v, ok); } };
+    addEventListener('pointermove', v => { if (v.pointerId === id && move(v) === false) c.abort(); }, o);
+    addEventListener('pointerup', f(true), o); addEventListener('pointercancel', f(false), o);
+  });
+}
+const dSoltou = () => { DC.engole = true; setTimeout(() => { DC.engole = false; }, 30); };
+// puxar para cima abre a gaveta, empurrar para baixo fecha
+function dPuxa(el) {
+  let s;
+  rastro(el, e => { s = { x: e.clientX, y: e.clientY, p: DC.p, on: false, u: 0, t: e.timeStamp, v: 0 }; }, e => {
+    const dx = e.clientX - s.x, d = s.y - e.clientY;
+    if (!s.on) {
+      if (Math.hypot(dx, d) < 8) return;
+      if (Math.abs(dx) > Math.abs(d) || (s.p < .5 ? d < 0 : d > 0)) return false;
+      s.on = true; $('#doca').classList.add('arr'); dNovo(false);
+    }
+    const dt = e.timeStamp - s.t; if (dt > 0) s.v = (d - s.u) / dt; s.u = d; s.t = e.timeStamp;
+    dPoe(Math.max(0, Math.min(1, s.p + d / 260)));
+  }, (e, ok) => {
+    if (!s.on) return; dSoltou(); const c = $('#doca'); c.classList.remove('arr'); void c.offsetWidth;
+    dAbre(!ok ? s.p > .5 : s.v > .35 ? true : s.v < -.35 ? false : DC.p > .5);
+  });
+}
+// deslizar pela cápsula: a bolha acompanha o dedo e a tela troca ao soltar
+function dDesliza(P) {
+  let s; const casas = () => [...P.querySelectorAll('a,button')];
+  const onde = e => { const r = P.getBoundingClientRect(), k = casas().length; return Math.max(0, Math.min(k - 1, (e.clientX - r.left - 5) / ((r.width - 10) / k) - .5)); };
+  rastro(P, e => { s = { x: e.clientX, y: e.clientY, on: false }; }, e => {
+    const dx = Math.abs(e.clientX - s.x), dy = Math.abs(e.clientY - s.y);
+    if (!s.on) { if (Math.hypot(dx, dy) < 8) return; if (dy > dx) return false; s.on = true; P.classList.add('risca'); dNovo(false); }
+    const i = onde(e); P.style.setProperty('--di', i); casas().forEach((b, n) => b.classList.toggle('at', n === Math.round(i)));
+  }, (e, ok) => {
+    if (!s.on) return; dSoltou(); P.classList.remove('risca'); void P.offsetWidth;
+    const b = casas()[Math.round(onde(e))]; dSinc();
+    if (!ok) return;
+    if (b.id === 'd-mais') dAbre(true); else if (b.dataset.act) setTimeout(() => b.click(), 40); else { dAbre(false); dVai(b.dataset.ir); }
+  });
+}
+const dVai = k => { if (location.hash === '#' + k) scrollTo({ top: 0, behavior: menosMov.matches ? 'auto' : 'smooth' }); else location.hash = k; };
+// marca a tela atual; quando ela está na gaveta, o "Mais" mostra o nome dela
+function dSinc() {
+  const r = DC.rota, i = DC.fixos.indexOf(r);
+  document.querySelectorAll('#doca [data-ir]').forEach(b => { const on = b.dataset.ir === r; b.classList.toggle('at', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const m = $('#d-mais');
+  if (m) { const nome = NAV().find(([k]) => k === r)?.[1]; m.innerHTML = i < 0 ? `${dic(r)}<span>${nome}</span>` : `${dic('mais')}<span>Mais</span>`; m.setAttribute('aria-label', i < 0 ? `${nome}, abrir mais telas` : 'Mais telas'); m.classList.toggle('at', i < 0); }
+  $('#d-pil').style.setProperty('--di', i < 0 ? DC.fixos.length : i);
+}
+// o ícone escolhido se desenha e a bolha estica no caminho
+function dAnima() {
+  if (!noCelular.matches || menosMov.matches) return;
+  const ease = 'cubic-bezier(.2,0,0,1)';
+  $('.d-bolha').animate([{ scale: '1 1' }, { scale: '1.32 .8', offset: .35 }, { scale: '1 1' }], { duration: 400, easing: ease });
+  document.querySelectorAll('#d-pil .at svg > *').forEach((q, n) => { q.setAttribute('pathLength', 1); q.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1, opacity: .2 }, { strokeDasharray: '1 1', strokeDashoffset: 0, opacity: 1 }], { duration: 380, delay: n * 45, easing: ease, fill: 'backwards' }).onfinish = () => q.removeAttribute('pathLength'); });
+  $('#view').animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'ease-out' });
+}
+function renderDoca(r) {
+  const g = gestor(), nav = NAV(), varios = S.lista.length > 1, fixos = g ? ['painel', 'agenda', 'clientes'] : nav.map(([k]) => k);
+  const assin = JSON.stringify([S.biz.id, S.papel, nav, varios, linkPublico()]), nova = assin !== DC.assin, trocou = DC.rota !== r;
+  DC.rota = r; DC.fixos = fixos;
+  if (nova) {
+    DC.assin = assin; const nome = Object.fromEntries(nav), resto = nav.filter(([k]) => !fixos.includes(k));
+    const casa = k => `<a href="#${k}" data-ir="${k}" draggable="false" aria-label="${nome[k]}">${dic(k)}<span>${nome[k]}</span></a>`;
+    const troca = `data-act="trocarneg"`;
+    $('#doca').innerHTML = `${g ? `<div class="d-veu"></div><div class="d-gav" id="d-gav" inert><div class="d-grade">${resto.map(([k, t], n) => `<a class="d-it" href="#${k}" data-ir="${k}" draggable="false" style="--dn:${n >> 1}">${dic(k)}${t}</a>`).join('')}<a class="d-it" href="${esc(linkPublico())}" target="_blank" rel="noopener" draggable="false" style="--dn:2">${dic('link')}Link de agendamento</a>${varios ? `<button type="button" class="d-it" ${troca} style="--dn:3">${dic('trocar')}Trocar de negócio</button>` : ''}</div></div>
+    <div class="d-novo" id="d-novo" inert><button type="button" class="d-it" data-act="novo">${dic('agenda')}Novo agendamento</button><button type="button" class="d-it" data-act="balcao">${dic('comanda')}Nova comanda</button></div>` : ''}
+    <div class="d-barra"><div class="d-pil${g ? '' : ' solo'}" id="d-pil" style="--dk:${fixos.length + (g || varios ? 1 : 0)}"><div class="d-bolha"></div>${fixos.map(casa).join('')}${g ? '<button type="button" id="d-mais" aria-expanded="false" aria-controls="d-gav"></button>' : varios ? `<button type="button" ${troca} aria-label="Trocar de negócio">${dic('trocar')}<span>Trocar</span></button>` : ''}</div>${g ? `<button type="button" class="d-soma" id="d-soma" aria-expanded="false" aria-controls="d-novo" aria-label="Criar">${dic('soma')}</button>` : ''}</div>`;
+    dDesliza($('#d-pil')); if (g) { dPuxa($('#d-pil')); dPuxa($('#d-gav')); }
+  }
+  if (nova || trocou) { dAbre(false); dNovo(false); $('#doca').classList.remove('enc'); }
+  dSinc(); if (trocou && !nova) dAnima();
+}
+$('#doca').addEventListener('dragstart', e => e.preventDefault());
+$('#doca').addEventListener('click', e => { if (DC.engole) { e.preventDefault(); e.stopPropagation(); } }, true);
+$('#doca').addEventListener('click', e => {
+  if (e.target.closest('.d-veu')) return dAbre(false);
+  const b = e.target.closest('a,button'); if (!b) return; const tecla = e.detail === 0;
+  if (b.id === 'd-mais') dAbre(DC.p < .5, tecla);
+  else if (b.id === 'd-soma') { const v = b.getAttribute('aria-expanded') !== 'true'; if (DC.p > .5) dAbre(false); dNovo(v, tecla); }
+  else {
+    // a janela que abrir devolve o foco para o botão que continua na tela
+    if (b.closest('#d-novo')) $('#d-soma').focus({ preventScroll: true }); else if (b.closest('#d-gav') && b.dataset.act) $('#d-mais').focus({ preventScroll: true });
+    if ($('#d-gav')) dAbre(false); dNovo(false);
+    if (b.dataset.ir && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); dVai(b.dataset.ir); }
+  }
+});
+document.addEventListener('pointerdown', e => { if ($('#d-novo.on') && !e.target.closest('#d-novo,#d-soma')) dNovo(false); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !$('#modal').hidden) return; if (DC.p > .5) dAbre(false, true); else if ($('#d-novo.on')) dNovo(false, true); });
+noCelular.addEventListener('change', () => { if ($('#d-gav')) dAbre(false); dNovo(false); });
+// ao rolar para baixo a cápsula encolhe; para cima, volta
+addEventListener('scroll', () => {
+  const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)); if (Math.abs(y - DC.y) < 8) return;
+  if (DC.p === 0) $('#doca').classList.toggle('enc', y > DC.y && y > 40); DC.y = y;
+}, { passive: true });
+
 const ICO = {
   esq: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   dir: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
@@ -1128,14 +1257,14 @@ function render() {
   if (!VIEWS[r] || !NAV().some(([k]) => k === r)) { r = NAV()[0][0]; history.replaceState(null, '', '#' + r); }
   // quem estava com o foco na tela: ao redesenhar, o foco volta para o mesmo botão (ou para o título)
   const ant = document.activeElement, eraView = ant && ant !== document.body && $('#view').contains(ant) ? { act: ant.dataset?.act, id: ant.dataset?.id, elId: ant.id } : null;
-  show('app'); renderSide(r); $('#view').innerHTML = `<div class="mtop">${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}</div>` + VIEWS[r]();
+  show('app'); renderSide(r); renderDoca(r); $('#view').innerHTML = `<div class="mtop">${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}</div>` + VIEWS[r]();
   if (eraView && (!document.activeElement || document.activeElement === document.body) && $('#modal').hidden) {
     const alvo = (eraView.elId && document.getElementById(eraView.elId)) || (eraView.act && document.querySelector(`#view :is(button,a,input,select)[data-act="${eraView.act}"]${eraView.id ? `[data-id="${eraView.id}"]` : ':not([data-id])'}`)) || $('#view h1');
     alvo?.focus({ preventScroll: true });
   }
   // nome da tela na aba e, ao trocar de tela, o foco vai para o título (o leitor de tela anuncia onde a pessoa está)
   document.title = `${NAV().find(([k]) => k === r)?.[1] || 'Agendaí'} · ${S.biz.nome}`;
-  if (render.rota !== r) { const trocou = render.rota != null; render.rota = r; if (trocou && $('#modal').hidden) $('#view h1')?.focus({ preventScroll: true }); }
+  if (render.rota !== r) { const trocou = render.rota != null; render.rota = r; if (trocou) scrollTo(0, 0); if (trocou && $('#modal').hidden) $('#view h1')?.focus({ preventScroll: true }); }
 }
 const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
 
