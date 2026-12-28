@@ -1085,12 +1085,14 @@ function mAg(id) {
   <label for="a-cli">${seg().cli}</label><select id="a-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()}</option>${S.clientes.map(c => `<option value="${c.id}" ${c.id === d.cli ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
   <div id="a-novo" ${d.cli ? 'hidden' : ''} class="grid2"><div><label for="a-nn">Nome</label><input id="a-nn" name="nn"></div><div><label for="a-nt">WhatsApp</label><input id="a-nt" name="nt" inputmode="tel"></div></div>
   <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
-  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div></div><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
-  fillHoras(a?.hora, a?.id);
+  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div></div><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
+  poeValor(a ? base(a) : null); fillHoras(a?.hora, a?.id);
 }
+// valor do agendamento: começa no preço de quem atende e o administrador pode combinar outro
+function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); }
 function fillHoras(keep, ign) {
   const f = $('#mbox form'); if (!f) return; const l = fazServico(f.pro.value, f.srv.value) ? slots(f.data.value, f.pro.value, durSrv(f.pro.value, f.srv.value), ign) : [];
-  const inf = $('#a-info'); if (inf) inf.textContent = fazServico(f.pro.value, f.srv.value) ? `Com ${byId('equipe', f.pro.value)?.nome.split(' ')[0]}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min` : '';
+  const inf = $('#a-info'); if (inf) inf.textContent = fazServico(f.pro.value, f.srv.value) ? `Preço normal com ${byId('equipe', f.pro.value)?.nome.split(' ')[0]}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min. Mudar o valor aqui vale só para este horário.` : '';
   if (keep && !l.includes(keep)) l.unshift(keep);
   const motivo = !fazServico(f.pro.value, f.srv.value) ? 'Este profissional não faz este serviço' : !trabalha(f.pro.value, f.data.value) ? 'Folga do profissional neste dia' : 'Sem horários livres';
   f.hora.innerHTML = l.length ? l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`;
@@ -1556,15 +1558,15 @@ const F = {
       if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: v.nn.trim(), telefone: digits(v.nt) || null }))) return;
     }
     if (!v.hora) { falha('Escolha um horário livre', '[name=hora]'); return; }
-    const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, v.srv) * 60000).toISOString(), preco = precoDe(v.pro, v.srv);
-    const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado' };
+    const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, v.srv) * 60000).toISOString(), valor = String(v.valor ?? '').trim() === '' ? precoDe(v.pro, v.srv) : Math.max(0, r2(v.valor));
+    const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado', valor };
     const old = id ? byId('ags', id) : null, mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
-    if (old && (old.srv !== v.srv || old.pro !== v.pro)) campos.valor = preco;   // troca de serviço ou de profissional: vale o preço de quem atende
     if (id && mudou) Object.assign(campos, { lembrete_em: null, confirmado_em: null });
     const novoId = id || uuid();
     const ok = id ? await q(db.from('agendamentos').update(campos).eq('id', id))
-      : await q(db.from('agendamentos').insert({ ...campos, id: novoId, negocio_id: S.biz.id, valor: preco }));
+      : await q(db.from('agendamentos').insert({ ...campos, id: novoId, negocio_id: S.biz.id }));
     if (!ok) return;
+    if (!id && !valor && precoDe(v.pro, v.srv)) await q(db.from('agendamentos').update({ valor: 0 }).eq('id', novoId));   // ao criar, o banco troca zero pelo preço do serviço; cortesia precisa deste segundo passo
     close(); ui.dia = v.data; toast(id ? 'Horário reagendado' : 'Agendamento criado'); await recarregar();
     // oferece mandar a confirmação logo em seguida
     const a = byId('ags', novoId), c = a && byId('clientes', a.cli);
@@ -1698,7 +1700,7 @@ document.addEventListener('change', e => {
       .catch(e => { falha(erroMsg(e)); render(); });
   }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
-  else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); fillHoras(null, f.dataset.id || undefined); }
+  else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); if (t.id !== 'a-data') poeValor(); fillHoras(null, f.dataset.id || undefined); }
 });
 // comanda: atualiza o total e o troco enquanto digita
 document.addEventListener('input', e => {
