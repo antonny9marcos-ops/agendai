@@ -7,9 +7,6 @@ h1,h2{font-family:var(--font-ui);font-weight:800;letter-spacing:-.03em;line-heig
 .hero h1,.band h2,#planos h2,.ph h1,.wrap>h2{font-family:var(--font-display);font-weight:700;letter-spacing:-.035em}
 .btn{border-radius:999px;font-weight:700}.btn.p{background:var(--action);border-color:var(--action);color:var(--on-action)}.btn:not(.p){border-color:var(--line-strong)}
 .logo{font-family:var(--font-display);font-weight:700;letter-spacing:-.03em}.logo em{color:var(--gold-ink)}
-#side{background:var(--shell);border-right:1px solid var(--line)}
-#side::before{content:"";display:block;height:6px;border-radius:6px;background:var(--gold);margin:0 8px 14px}
-.nav{color:var(--ink-muted);border-radius:12px}.nav.on{background:var(--surface);color:var(--ink)}.nav.on::before{background:var(--gold);width:4px}
 .vh h1{font-size:36px}
 .kpi{border-radius:18px;border:1px solid var(--line);box-shadow:none}.kpi b{font-weight:800;font-size:30px;letter-spacing:-.03em}
 .box{border-radius:20px}
@@ -230,7 +227,6 @@ h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight
 .marca img{box-shadow:0 0 0 1px var(--line)}
 .mono{display:grid;place-items:center;background:var(--gold);color:#1c1917;font-weight:800;font-size:20px;line-height:1}
 .marca b{font-weight:800;font-size:19px;letter-spacing:-.02em;line-height:1.1;overflow-wrap:anywhere}
-#side .feito{display:block;margin-top:10px;font-size:12px;color:var(--mut);text-decoration:none}#side .feito em{font-style:normal;color:var(--gold-ink)}
 .mtop{display:none}
 @media(max-width:900px){.mtop{display:flex;margin:0 0 14px}.mtop .marca{padding:0}.mtop .marca img,.mtop .marca .mono{width:36px;height:36px;border-radius:10px}.mtop .marca b{font-size:17px}}
 .ph-logo{display:block;width:72px;height:72px;border-radius:18px;object-fit:cover;margin:0 0 14px;box-shadow:0 0 0 1px var(--line)}
@@ -242,7 +238,6 @@ h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight
 .sr{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;margin:-1px!important;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
 label.btn{position:relative;cursor:pointer;display:inline-flex;align-items:center}label.btn:focus-within{outline:2px solid var(--ink);outline-offset:2px}label.btn.ocupado{opacity:.6;pointer-events:none}
 .logo-up .btn{min-height:38px!important;height:38px;margin:0!important;font-size:14px!important}.logo-up .acts{align-items:center;gap:8px}
-@media(max-width:900px){#side .marca{display:none!important}}
 
 /* ===== Perfil da equipe (20/12/2026) ===== */
 .av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;display:inline-grid;place-items:center;font-size:16px;box-shadow:0 0 0 1px var(--line)}
@@ -391,3 +386,34 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
  #doca .d-pil>:is(a,button){font-size:12px;letter-spacing:-.02em}
  #doca .d-soma{width:54px;height:54px}
 }
+
+/* ===== Cápsula lateral: menu do computador (28/12/2026) =====
+   Painel solto na esquerda. A bolha segue --si (posição da tela); --sh é a altura de cada item. */
+@media not all and (max-width:900px){
+ #side{--sh:48px;position:sticky;top:16px;z-index:15;align-self:start;width:240px;height:calc(100vh - 32px);margin:16px 0 16px 16px;padding:12px;display:flex;flex-direction:column;gap:12px;border-radius:32px;background:var(--card);box-shadow:0 12px 32px rgb(28 25 23/.1),0 0 0 1px var(--line);user-select:none;-webkit-user-select:none}
+ #side:not(:has(.s-criar)){height:auto}
+}
+#side :is(a,button){all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;font-weight:600;transition:background-color .12s,color .12s,scale .15s ease-out}
+#side :is(a,button):active{scale:.96}
+#side :is(a,button):focus-visible{outline:2px solid var(--gold-ink);outline-offset:2px}
+#side svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.s-anc{position:relative;flex:none}
+#side .s-neg{width:100%;min-height:52px;padding:4px 8px 4px 4px;gap:10px;border-radius:20px}
+.s-neg :is(img,.mono){width:42px;height:42px;flex:none;border-radius:13px;object-fit:cover}.s-neg img{box-shadow:0 0 0 1px var(--line)}
+.s-neg b{flex:1;min-width:0;font-size:16px;font-weight:700;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#side .s-neg svg{width:18px;height:18px;color:var(--mut)}
+#side .s-criar{width:100%;min-height:50px;justify-content:center;gap:10px;border-radius:999px;background:var(--ink);color:var(--card);font-size:16px;font-weight:700}
+#side .s-criar svg{transition:rotate .25s var(--mola)}#side .s-criar[aria-expanded=true] svg{rotate:45deg}
+.s-pil{position:relative;flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:2px;border-radius:24px}
+.s-bolha{position:absolute;inset:0 0 auto;height:var(--sh);border-radius:999px;background:var(--gold);transform:translateY(calc(var(--si,0)*(var(--sh) + 2px)));transition:transform .4s var(--mola)}
+#side .s-pil a{position:relative;flex:none;height:var(--sh);padding:0 16px;gap:13px;border-radius:999px;font-size:16px;color:var(--ink-muted)}
+#side .s-pil a[aria-current]{color:#1c1917;font-weight:700}
+#side .s-pil a:focus-visible{outline-offset:-3px}#side .s-pil a[aria-current]:focus-visible{outline-color:#1c1917}
+#side .s-link{flex:none;margin-top:auto;min-height:48px;padding:0 16px;gap:13px;border-radius:999px;font-size:15px;box-shadow:inset 0 0 0 1px var(--line)}
+.s-pop{position:absolute;left:calc(100% + 20px);top:0;width:250px;padding:8px;border-radius:24px;background:var(--card);box-shadow:0 20px 50px rgb(28 25 23/.24),0 0 0 1px var(--line);transform-origin:0 24px;scale:.96;opacity:0;visibility:hidden;transition:opacity .15s ease-out,scale .15s ease-out,visibility 0s .15s}
+.s-pop.on{scale:1;opacity:1;visibility:visible;transition:opacity .2s ease-out,scale .25s var(--mola)}
+.s-pop p{margin:0;padding:6px 12px 8px;font-size:14px;color:var(--mut)}
+#side .s-op{width:100%;min-height:48px;padding:0 12px;gap:12px;border-radius:16px}
+#side .feito{display:block;padding:8px 12px 6px;font-size:13px;font-weight:500;color:var(--mut)}#side .feito em{font-style:normal;color:var(--gold-ink)}
+@media(hover:hover){#side :is(.s-neg,.s-op,.s-link):hover{background:var(--surface-sunk)}#side .s-pil a:not([aria-current]):hover{background:var(--surface-sunk);color:var(--ink)}}
+@media(max-height:680px){#side{--sh:42px;gap:8px}#side .s-criar,#side .s-link{min-height:44px}}

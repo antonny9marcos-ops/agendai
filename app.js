@@ -547,9 +547,6 @@ function renderAcesso(c) {
 /* ================= app (painel) ================= */
 const NAV = () => gestor() ? [['painel', 'Painel'], ['agenda', 'Agenda'], ['lembretes', 'Lembretes'], ['clientes', seg().cli + 's'], ['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']]
   : [['agenda', 'Minha agenda'], ['ajustes', 'Minha conta']];
-function renderSide(r) {
-  $('#side').innerHTML = `${marcaHtml(S.biz.nome, S.biz.logo, '#painel')}${NAV().map(([k, t]) => `<a class="nav ${k === r ? 'on' : ''}" href="#${k}"${k === r ? ' aria-current="page"' : ''}>${t}</a>`).join('')}${gestor() ? `<a class="nav" href="${esc(linkPublico())}" target="_blank" rel="noopener">Link de agendamento</a>` : ''}<div class="biz">${gestor() ? `${seg().nome} · plano ${plano().nome}` : PAPEL[S.papel]}<br>${S.lista.length > 1 ? '<a href="#" data-act="trocarneg">Trocar de negócio</a> · ' : ''}<a href="#" data-act="sair">Sair</a><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div>`;
-}
 /* ================= cápsula: menu do celular =================
    Fica montada entre uma tela e outra (só muda o que precisa) para a bolha e a gaveta poderem se mover. */
 const DICO = {
@@ -563,6 +560,7 @@ const DICO = {
   ajustes: '<path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.5" cy="8" r="2.3"/><circle cx="9.5" cy="16" r="2.3"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/>',
   trocar: '<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>',
+  sair: '<path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M14.5 8l4 4-4 4M18 12H9.5"/>', seta: '<path d="M7 10l5 5 5-5"/>',
   mais: '<path d="M4 7h16M4 12h16M4 17h10"/>', soma: '<path d="M12 5v14M5 12h14"/>',
   comanda: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9.5 8.5h5M9.5 12.5h5"/>'
 };
@@ -633,11 +631,12 @@ function dSinc() {
   $('#d-pil').style.setProperty('--di', i < 0 ? DC.fixos.length : i);
 }
 // o ícone escolhido se desenha e a bolha estica no caminho
+const MOLA = 'cubic-bezier(.2,0,0,1)';
+const estica = (bolha, forma) => bolha.animate([{ scale: '1 1' }, { scale: forma, offset: .35 }, { scale: '1 1' }], { duration: 400, easing: MOLA });
+const desenha = q => document.querySelectorAll(q).forEach((x, n) => { x.setAttribute('pathLength', 1); x.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1, opacity: .2 }, { strokeDasharray: '1 1', strokeDashoffset: 0, opacity: 1 }], { duration: 380, delay: n * 45, easing: MOLA, fill: 'backwards' }).onfinish = () => x.removeAttribute('pathLength'); });
 function dAnima() {
   if (!noCelular.matches || menosMov.matches) return;
-  const ease = 'cubic-bezier(.2,0,0,1)';
-  $('.d-bolha').animate([{ scale: '1 1' }, { scale: '1.32 .8', offset: .35 }, { scale: '1 1' }], { duration: 400, easing: ease });
-  document.querySelectorAll('#d-pil .at svg > *').forEach((q, n) => { q.setAttribute('pathLength', 1); q.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1, opacity: .2 }, { strokeDasharray: '1 1', strokeDashoffset: 0, opacity: 1 }], { duration: 380, delay: n * 45, easing: ease, fill: 'backwards' }).onfinish = () => q.removeAttribute('pathLength'); });
+  estica($('.d-bolha'), '1.32 .8'); desenha('#d-pil .at svg > *');
   $('#view').animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'ease-out' });
 }
 function renderDoca(r) {
@@ -678,6 +677,46 @@ addEventListener('scroll', () => {
   const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)); if (Math.abs(y - DC.y) < 8) return;
   if (DC.p === 0) $('#doca').classList.toggle('enc', y > DC.y && y > 40); DC.y = y;
 }, { passive: true });
+
+/* ================= cápsula lateral: menu do computador =================
+   Irmã da cápsula do celular. Também fica montada entre as telas, para a bolha poder deslizar. */
+const LAT = { assin: '', rota: '' };
+function sFecha(foco) {
+  document.querySelectorAll('#side .s-pop.on').forEach(p => { p.classList.remove('on'); p.inert = true; const b = p.previousElementSibling; b.setAttribute('aria-expanded', 'false'); if (foco) b.focus(); });
+}
+function renderSide(r) {
+  const g = gestor(), nav = NAV(), varios = S.lista.length > 1, { nome, logo } = S.biz;
+  const assin = JSON.stringify([S.biz.id, nome, logo, S.papel, nav, varios, linkPublico(), g && plano().nome]), nova = assin !== LAT.assin, trocou = LAT.rota !== r;
+  LAT.rota = r;
+  if (nova) {
+    LAT.assin = assin;
+    $('#side').innerHTML = `<div class="s-anc"><button type="button" class="s-neg" aria-expanded="false" aria-controls="s-conta" aria-label="${esc(nome)}, opções da conta">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="mono" aria-hidden="true">${esc((nome || '?').trim().charAt(0).toUpperCase())}</span>`}<b>${esc(nome)}</b>${dic('seta')}</button>
+    <div class="s-pop" id="s-conta" inert><p>${g ? `${seg().nome}, plano ${plano().nome}` : PAPEL[S.papel]}</p>${varios ? `<button type="button" class="s-op" data-act="trocarneg">${dic('trocar')}Trocar de negócio</button>` : ''}<button type="button" class="s-op" data-act="sair">${dic('sair')}Sair</button><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div></div>
+    ${g ? `<div class="s-anc"><button type="button" class="s-criar" aria-expanded="false" aria-controls="s-novo">${dic('soma')}Criar</button><div class="s-pop" id="s-novo" inert><button type="button" class="s-op" data-act="novo">${dic('agenda')}Novo agendamento</button><button type="button" class="s-op" data-act="balcao">${dic('comanda')}Nova comanda</button></div></div>` : ''}
+    <nav class="s-pil" aria-label="Telas"><div class="s-bolha"></div>${nav.map(([k, t]) => `<a href="#${k}" data-ir="${k}">${dic(k)}<span>${t}</span></a>`).join('')}</nav>
+    ${g ? `<a class="s-link" href="${esc(linkPublico())}" target="_blank" rel="noopener">${dic('link')}Link de agendamento</a>` : ''}`;
+  }
+  if (nova || trocou) sFecha();
+  document.querySelectorAll('#side [data-ir]').forEach(b => { if (b.dataset.ir === r) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#side .s-pil').style.setProperty('--si', nav.findIndex(([k]) => k === r));
+  if (trocou && !nova && !noCelular.matches && !menosMov.matches) { estica($('.s-bolha'), '.94 1.22'); desenha('#side [aria-current] svg > *'); }
+}
+$('#side').addEventListener('click', e => {
+  const b = e.target.closest('a,button'); if (!b) return;
+  if (b.matches('.s-neg,.s-criar')) {
+    const abre = b.getAttribute('aria-expanded') !== 'true', p = b.nextElementSibling; sFecha(); if (!abre) return;
+    p.inert = false; p.classList.add('on'); b.setAttribute('aria-expanded', 'true');
+    if (e.detail === 0) p.querySelector('button').focus();
+  } else {
+    // a janela que abrir devolve o foco para o botão que continua na tela
+    if (b.closest('.s-pop') && b.dataset.act) b.closest('.s-anc').firstElementChild.focus({ preventScroll: true });
+    sFecha();
+  }
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#side .s-anc')) sFecha(); });
+$('#side').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('#side .s-anc')) sFecha(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').hidden) sFecha(true); });
+noCelular.addEventListener('change', () => sFecha());
 
 const ICO = {
   esq: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',

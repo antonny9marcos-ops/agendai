@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menu do Agendaí no computador</title>
+<meta name="claude:search" content="Protótipo clicável com quatro modelos de menu para computador de um app de agendamento, todos derivados da cápsula flutuante do celular: painel lateral, cápsula em pé, barra no topo e doca embaixo, mais o menu atual para comparar. A pessoa troca de modelo e navega por telas de exemplo. Visual claro com acento rosa, dentro de uma janela de computador.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f3,#12100e);--card:light-dark(#fff,#1f1b18);--sunk:light-dark(#eeebe7,#2a2521);--line:light-dark(#e5e0d9,#3a332d);--ink:light-dark(#1c1917,#f3efe9);--mut:light-dark(#655e56,#b3a99f);--rosa:#ff8da1;--noite:#1c1917;--act:light-dark(#1c1917,#f3efe9);--onact:light-dark(#fff,#1c1917);--foco:light-dark(#b3264a,#ffb3c1);--mola:cubic-bezier(.2,0,0,1);--somb:0 12px 32px rgb(28 25 23/.14),0 0 0 1px var(--line)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--rosa);color:var(--noite);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,p{margin:0}
+svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--noite);outline-offset:2px}
+.jan :focus-visible{outline:2px solid var(--foco)}
+
+/* página de escolha */
+.pag{padding:20px clamp(12px,2.5vw,32px) 28px;max-width:1560px;margin:auto}
+.info{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 32px;align-items:end;margin-bottom:16px}
+.info h1{font-size:clamp(27px,2.9vw,42px);font-weight:800;letter-spacing:-.035em;line-height:1.05;text-wrap:balance}
+.lin{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.troca{display:flex;gap:2px;background:rgb(28 25 23/.13);border-radius:999px;padding:4px}
+.troca button,.cheio{min-height:44px;padding:0 18px;border-radius:999px;font-weight:700;font-size:15px;text-align:center;white-space:nowrap}
+.troca [aria-pressed=true]{background:var(--noite);color:#fff}
+.cheio{box-shadow:inset 0 0 0 1.5px var(--noite)}
+.sobre{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px 32px;font-size:16px;line-height:1.45;min-height:4.4em}
+.sobre b{display:block;font-weight:800}
+.peq{display:none}
+@media(max-width:900px){.info{grid-template-columns:minmax(0,1fr)}.sobre{grid-template-columns:minmax(0,1fr);min-height:3em}.sobre p+p{display:none}.lin{flex-wrap:nowrap}.troca{flex:1}.troca button{flex:1;padding:0 6px;font-size:14px}}
+@media(max-width:620px){.peq{display:block;grid-column:1/-1;font-size:14px;font-weight:600}.cheio{display:none}}
+.cheia .pag{max-width:none;padding:8px 8px 0}.cheia .info{margin-bottom:8px;grid-template-columns:1fr}.cheia .lin{justify-content:center}.cheia .info h1,.cheia .sobre,.cheia .peq{display:none}
+
+/* janela do computador */
+.jan{container-type:size;position:relative;isolation:isolate;overflow:hidden;background:var(--bg);color:var(--ink);border:9px solid var(--noite);border-radius:26px;box-shadow:0 30px 60px rgb(110 22 44/.32);margin:auto;font-size:15px}
+.rola{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;outline:0;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding:32px 32px 48px}
+.miolo{max-width:1120px;margin:auto}
+.cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:22px}.cab h2{font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.05;margin-right:auto}
+.bt{min-height:44px;padding:0 18px;border-radius:999px;font-weight:700;box-shadow:inset 0 0 0 1px var(--mut)}.bt.p{background:var(--act);color:var(--onact);box-shadow:none}
+.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:26px}
+.kp div,.cx{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.kp span{display:block;color:var(--mut);font-size:14px}.kp b{display:block;font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.25;font-variant-numeric:tabular-nums}
+.duas{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+.cx h3{font-size:18px;font-weight:700;margin-bottom:8px}
+.li{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}.cx h3+.li,.cx>.li:first-child{border-top:0}
+.li>b{min-width:3.6em;font-variant-numeric:tabular-nums}.li div{flex:1}.li small{display:block;color:var(--mut);font-size:14px}.li em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}
+.gr{display:flex;align-items:flex-end;gap:14px;height:200px;padding-top:26px}.gr div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px;color:var(--mut)}
+.gr i{display:block;background:color-mix(in srgb,var(--ink) 82%,transparent);border-radius:8px 8px 2px 2px;margin-top:4px}.gr div:last-child i{background:var(--rosa)}.gr b{color:var(--ink)}
+.sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.dia{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:470px;padding-bottom:10px}
+.dia h3{background:var(--rosa);color:var(--noite);padding:8px 10px;font-size:14px;font-weight:700}.dia h3 b{display:block;font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.dia.hj{border-color:var(--ink)}.dia.hj h3{background:var(--noite);color:#fff}
+.dia p{margin:8px 8px 0;background:var(--bg);border-radius:10px;padding:7px 9px;font-size:13px;line-height:1.35}.dia p b{display:block;font-variant-numeric:tabular-nums}
+.ex{font-size:13px;color:var(--mut);margin-top:22px}
+.aviso{position:absolute;z-index:30;left:50%;top:24px;translate:-50% 0;background:var(--act);color:var(--onact);border-radius:999px;padding:10px 20px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s ease-out}.aviso.on{opacity:1}
+
+/* a cápsula: o que é igual em todos os modelos */
+.menu{position:absolute;z-index:10;display:flex;user-select:none}
+.vid{background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);box-shadow:var(--somb)}
+.pil{position:relative;display:flex}
+.bol{position:absolute;left:0;top:0;width:var(--bw);height:var(--bh);translate:var(--bx) var(--by);background:var(--rosa);border-radius:999px;transition:translate .4s var(--mola),width .4s var(--mola),height .3s var(--mola)}
+.mudo .bol{transition:none}
+.pil button{position:relative;display:flex;align-items:center;font-weight:600;color:var(--mut);border-radius:999px;transition:background-color .12s,color .12s,scale .15s ease-out}
+.pil button[aria-current]{color:var(--noite);font-weight:700}
+.menu button:active{scale:.96}
+@media(hover:hover){.pil button:not([aria-current]):hover{background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}}
+.mono{width:40px;height:40px;flex:none;border-radius:13px;background:var(--rosa);color:var(--noite);display:grid;place-items:center;font-weight:800;font-style:normal;font-size:18px}
+.neg{display:flex;align-items:center;gap:10px;font-weight:700;border-radius:20px;transition:scale .15s ease-out}.neg>span{flex:1;white-space:nowrap}.neg svg{width:18px;height:18px;color:var(--mut)}
+.soma{display:grid;place-items:center;width:60px;height:60px;flex:none;border-radius:999px;background:var(--act);color:var(--onact);box-shadow:0 12px 28px rgb(28 25 23/.24);transition:scale .15s ease-out}
+.soma svg{width:25px;height:25px;transition:rotate .25s var(--mola)}.soma[aria-expanded=true] svg{rotate:45deg}
+.anc{position:relative;flex:none}
+.pop{position:absolute;z-index:20;width:250px;padding:8px;border-radius:24px;background:var(--card);color:var(--ink);box-shadow:0 20px 50px rgb(28 25 23/.24),0 0 0 1px var(--line);opacity:0;visibility:hidden;scale:.96;transition:opacity .15s ease-out,scale .15s ease-out,visibility 0s .15s}
+.pop.on{opacity:1;visibility:visible;scale:1;transition:opacity .2s ease-out,scale .25s var(--mola)}
+.pop button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 12px;border-radius:16px;font-weight:600}
+@media(hover:hover){.pop button:hover{background:var(--sunk)}}
+.pop p{padding:6px 12px 8px;font-size:14px;color:var(--mut)}
+
+/* 1 · lateral */
+.m1 .rola{padding-left:288px}
+.m1 .menu{left:16px;top:16px;bottom:16px;width:240px;flex-direction:column;gap:12px;padding:12px;border-radius:32px}
+.m1 .neg{width:100%;padding:4px 8px 4px 4px;min-height:52px}
+.m1 .soma{width:100%;height:50px;display:flex;justify-content:center;gap:10px;font-weight:700;font-size:16px;box-shadow:none}
+.m1 .pil{flex-direction:column;gap:2px}
+.m1 .pil button{height:48px;padding:0 16px;gap:13px;font-size:16px;text-align:left}
+.m1 .pe{margin-top:auto}.m1 .pe button{display:flex;align-items:center;gap:13px;width:100%;min-height:48px;padding:0 16px;border-radius:999px;font-weight:600;font-size:15px;box-shadow:inset 0 0 0 1px var(--line);transition:scale .15s ease-out}
+.m1 .anc .pop{left:calc(100% + 20px);top:0;transform-origin:0 24px}
+
+/* 2 · em pé */
+.m2 .rola{padding-left:148px}
+.m2 .menu{left:16px;top:16px;bottom:16px;width:96px;flex-direction:column;align-items:center;justify-content:space-between;gap:12px}
+.m2 .neg>span,.m2 .neg svg,.m4 .neg>span,.m4 .neg svg{display:none}
+.m2 .neg{padding:8px;border-radius:22px}
+.m2 .pil{flex-direction:column;width:96px;padding:6px;border-radius:38px;flex:0 1 520px;min-height:0}
+.m2 .pil button{flex:1 1 60px;flex-direction:column;justify-content:center;font-size:13px;line-height:1.2;gap:1px;border-radius:30px}.m2 .bol{border-radius:30px}
+.m2 .anc .pop{left:calc(100% + 24px);top:0;transform-origin:0 28px}.m2 .anc.cria .pop{top:auto;bottom:0;transform-origin:0 calc(100% - 28px)}
+
+/* 3 · no topo */
+.m3 .rola{padding-top:112px}
+.m3 .menu{left:16px;right:16px;top:14px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;pointer-events:none}.m3 .menu>*{pointer-events:auto}
+.m3 .menu::before{content:"";position:absolute;z-index:-1;inset:-14px -16px -26px;background:linear-gradient(var(--bg) 62%,transparent);pointer-events:none}
+.m3 .miolo,.m4 .miolo{max-width:1320px}.m3 .anc{justify-self:start}.m3 .cria{justify-self:end}
+.m3 .neg{height:60px;padding:0 14px 0 10px;border-radius:999px}.m3 .mono{border-radius:50%}
+.m3 .pil{padding:6px;border-radius:999px}
+.m3 .pil button{height:48px;padding:0 15px;gap:8px;font-size:15px;transition:height .3s var(--mola),background-color .12s,color .12s,scale .15s ease-out}.m3 .pil svg{width:20px;height:20px}
+.m3 .anc .pop{left:0;top:calc(100% + 12px);transform-origin:28px 0}.m3 .anc.cria .pop{left:auto;right:0;transform-origin:calc(100% - 28px) 0}
+.m3.enc .pil button{height:38px}
+@container (max-width:1290px){.m3 .neg>span,.m3 .neg svg{display:none}.m3 .neg{padding:0 10px}}
+@container (max-width:1100px){.m3 .pil button{flex-direction:column;justify-content:center;gap:0;font-size:13px;line-height:1.2;padding:0 11px}}
+
+/* 4 · doca */
+.m4 .rola{padding-bottom:140px}
+.m4 .menu{left:0;right:0;bottom:18px;margin:auto;width:max-content;align-items:center;gap:10px}
+.m4 .neg{padding:12px;border-radius:50%}.m4 .mono{border-radius:50%}
+.m4 .pil{padding:6px;border-radius:999px}
+.m4 .pil button{width:86px;height:56px;flex-direction:column;justify-content:center;font-size:13px;line-height:1.2;transition:height .3s var(--mola),background-color .12s,color .12s,scale .15s ease-out}
+.m4 .pil svg{transform-origin:50% 100%;scale:var(--z,1);transition:scale .12s ease-out}
+.m4 .pil span{max-height:17px;transition:max-height .3s var(--mola),opacity .15s}
+.m4.enc .menu:not(:hover,:focus-within) .pil button{height:42px}.m4.enc .menu:not(:hover,:focus-within) .pil span{max-height:0;opacity:0}
+.m4 .anc .pop{left:0;bottom:calc(100% + 14px);transform-origin:32px 100%}.m4 .anc.cria .pop{left:auto;right:0;transform-origin:calc(100% - 30px) 100%}
+
+/* atual */
+.m0 .rola{padding-left:252px}
+.m0 .menu{left:0;top:0;bottom:0;width:220px;flex-direction:column;gap:4px;padding:16px 12px;background:var(--card);border-right:1px solid var(--line)}
+.m0 .menu::before{content:"";height:6px;border-radius:6px;background:var(--rosa);margin:0 8px 14px}
+.m0 .neg{padding:0 8px 14px}.m0 .menu>button{min-height:42px;padding:0 14px;border-radius:12px;font-weight:600;color:var(--mut)}.m0 .menu>[aria-current]{background:var(--bg);color:var(--ink)}
+.m0 .menu>p{margin-top:auto;padding:8px;font-size:14px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="pag">
+  <header class="info">
+    <h1>Qual cápsula vai para o computador?</h1>
+    <div class="lin"><div class="troca" id="troca" role="group" aria-label="Escolha o modelo"></div><button class="cheio" id="cheio" aria-pressed="false">Tela cheia</button></div>
+    <p class="peq">Abra no computador para ver no tamanho certo.</p>
+    <div class="sobre" id="sobre" aria-live="polite"></div>
+  </header>
+  <main class="jan" id="jan">
+    <div id="nav"></div>
+    <div class="rola" id="rola" tabindex="-1"></div>
+    <div class="aviso" id="aviso" role="status"></div>
+  </main>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const calmo = matchMedia('(prefers-reduced-motion: reduce)');
+const I = {
+  painel: '<rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/>',
+  agenda: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
+  clientes: '<circle cx="9" cy="8.5" r="3.5"/><path d="M3 19.5c.6-3.4 3-5 6-5s5.4 1.6 6 5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.5 15c2 .7 3.2 2.2 3.5 4.5"/>',
+  lembretes: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4"/>',
+  servicos: '<path d="M4.5 4.5H11l8.5 8.5-7 7L4 11.5z"/><circle cx="8.3" cy="8.7" r="1.2"/>',
+  equipe: '<rect x="5" y="6" width="14" height="14" rx="3"/><path d="M10 3.5h4V8h-4z"/><circle cx="12" cy="12.3" r="1.8"/><path d="M8.8 17c.6-1.5 1.7-2.2 3.2-2.2s2.6.7 3.2 2.2"/>',
+  financeiro: '<path d="M16 7.5V5H5.5a1.5 1.5 0 0 0 0 3H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5M16 13.5h.1"/>',
+  ajustes: '<path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.5" cy="8" r="2.3"/><circle cx="9.5" cy="16" r="2.3"/>',
+  link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/>',
+  trocar: '<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>', sair: '<path d="M10 4.5H6.500a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M14.500 8l4 4-4 4M18 12H9.500"/>',
+  soma: '<path d="M12 5v14M5 12h14"/>', seta: '<path d="M7 10l5 5 5-5"/>', comanda: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9.5 8.5h5M9.5 12.5h5"/>'
+};
+const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+// mesma ordem do menu de hoje
+const T = { painel: 'Painel', agenda: 'Agenda', lembretes: 'Lembretes', clientes: 'Clientes', servicos: 'Serviços', equipe: 'Equipe', financeiro: 'Financeiro', ajustes: 'Ajustes' };
+const M = {
+  1: ['Lateral', 'A cápsula vira um painel solto na lateral, com o nome de cada tela ao lado do ícone. É a minha indicação.', 'Tudo à vista, fácil de ler e o botão Criar sempre no mesmo lugar.', 'Ocupa quase a mesma largura do menu de hoje.'],
+  2: ['Em pé', 'A cápsula do celular virada em pé: ícone em cima, nome embaixo.', 'Sobra mais largura para a semana da agenda, e quem usa o celular reconhece na hora.', 'Os nomes ficam menores que no modelo Lateral.'],
+  3: ['No topo', 'A cápsula fica no alto e afina quando você rola a página.', 'A tela usa a largura inteira, sem nada dos lados.', 'Tira altura da agenda e aperta em notebook pequeno.'],
+  4: ['Embaixo', 'A mesma posição do celular. O ícone cresce perto do mouse e a cápsula encolhe ao rolar.', 'É a mais parecida com o celular.', 'Fica por cima do fim da página, e o mouse viaja mais até ela.'],
+  0: ['Atual', 'O menu de hoje no computador, para comparar.', 'Todas as telas já aparecem pelo nome.', 'Não tem ícones nem botão de criar, e não combina com o celular.']
+};
+const CLI = [['Carla Mendes', 'Escova'], ['Rita Alves', 'Manicure'], ['Júlia Prado', 'Corte'], ['Paula Reis', 'Coloração'], ['Lia Campos', 'Manicure'], ['Dora Lima', 'Escova'], ['Sara Nunes', 'Corte']];
+const HR = ['09:00', '10:30', '11:30', '14:00', '16:30', '17:30'], PRO = ['Marli', 'Milena'];
+const li = a => a.map(([h, n, s, v]) => `<div class="li">${h ? `<b>${h}</b>` : ''}<div><strong>${n}</strong><small>${s}</small></div>${v ? `<em>${v}</em>` : ''}</div>`).join('');
+const cx = (t, h) => `<section class="cx"><h3>${t}</h3>${h}</section>`;
+const kp = a => `<div class="kp">${a.map(([t, v, s]) => `<div><span>${t}</span><b>${v}</b><span>${s}</span></div>`).join('')}</div>`;
+const DIA = HR.map((h, n) => [h, CLI[n][0], `${CLI[n][1]} com ${PRO[n % 2]}`]);
+const novoAg = '<button class="bt p" data-n="Novo agendamento">Novo agendamento</button>', novaC = '<button class="bt" data-n="Nova comanda">Nova comanda</button>';
+const MESES = [['jul', 3.6], ['ago', 4.1], ['set', 3.9], ['out', 4.7], ['nov', 5.2], ['dez', 4.8]];
+const semana = () => { const h = new Date(), s = (h.getDay() + 6) % 7; return `<div class="sem">${[...Array(7)].map((_, i) => { const d = new Date(h.getFullYear(), h.getMonth(), h.getDate() - s + i), q = [4, 3, 5, 4, 6, 5, 0][i]; return `<section class="dia${i === s ? ' hj' : ''}"><h3>${new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(d).replace('.', '')}<b>${d.getDate()}</b></h3>${HR.slice(0, q).map((x, n) => { const c = CLI[(n + i * 2) % 7]; return `<p><b>${x}</b>${c[0]}<br>${c[1]}</p>`; }).join('') || '<p>Fechado</p>'}</section>`; }).join('')}</div>`; };
+const C = {
+  painel: () => [novaC + novoAg, kp([['Faturamento do mês', 'R$ 4.816', 'de R$ 6.500'], ['Ticket médio', 'R$ 86', 'por atendimento'], ['Atendimentos', '56', '9 clientes novos'], ['A receber', 'R$ 240', '3 comandas']]) + `<div class="duas">${cx('Próximos horários', li(DIA))}${cx('Últimos 6 meses', `<div class="gr">${MESES.map(([m, v]) => `<div><b>${v.toFixed(1).replace('.', ',')}</b><i style="height:${Math.round(v / 5.2 * 125)}px"></i>${m}</div>`).join('')}</div><p class="ex" style="margin-top:12px">Em mil reais.</p>`)}</div>`],
+  agenda: () => [novaC + novoAg, semana()],
+  lembretes: () => ['', cx('Atendimentos de amanhã', li(DIA.slice(0, 5)))],
+  clientes: () => ['<button class="bt p" data-n="Novo cliente">Novo cliente</button>', cx('Todos', li(CLI.map(([n, s], i) => ['', n, `Último serviço: ${s}`, `há ${[12, 8, 30, 21, 3, 5, 50][i]} dias`])))],
+  servicos: () => ['<button class="bt p" data-n="Novo serviço">Novo serviço</button>', cx('Cadastrados', li([['', 'Corte', '60 min', 'R$ 90'], ['', 'Escova', '45 min', 'R$ 60'], ['', 'Manicure', '45 min', 'R$ 40'], ['', 'Coloração', '120 min', 'R$ 220']]))],
+  equipe: () => ['<button class="bt p" data-n="Novo profissional">Novo profissional</button>', cx('Quem atende', li([['', 'Marli', '34 atendimentos no mês', 'R$ 2.990'], ['', 'Milena', '22 atendimentos no mês', 'R$ 1.826']]))],
+  financeiro: () => ['<button class="bt p" data-n="Nova despesa">Nova despesa</button>', kp([['Entradas', 'R$ 4.816', '56 comandas'], ['Despesas', 'R$ 1.310', '3 lançamentos'], ['Comissões', 'R$ 976', '2 pessoas'], ['Lucro', 'R$ 2.530', 'até hoje']]) + cx('Despesas do mês', li([['', 'Aluguel', 'dia 5', 'R$ 900'], ['', 'Produtos', 'dia 11', 'R$ 290'], ['', 'Energia', 'dia 15', 'R$ 120']]))],
+  ajustes: () => ['', cx('Seu negócio', li([['', 'Dados e horário', 'Nome, WhatsApp e funcionamento'], ['', 'Mensagens', 'Textos dos lembretes'], ['', 'Conta', 'Senha e plano']]))]
+};
+const J = $('#jan'), R = $('#rola'), N = $('#nav');
+let mod = 1, tela = 'painel', tAviso, ant = 0;
+
+const itens = () => Object.keys(T).map(k => `<button data-ir="${k}">${ic(k)}<span>${T[k]}</span></button>`).join('');
+const pilula = c => `<nav class="pil ${c}" id="pil" aria-label="Menu"><div class="bol"></div>${itens()}</nav>`;
+const negocio = c => `<div class="anc"><button class="neg ${c}" data-pop aria-expanded="false" aria-label="Studio Bella, opções do negócio"><i class="mono">S</i><span>Studio Bella</span>${ic('seta')}</button><div class="pop" inert><p>Beleza, plano Profissional</p>${mod === 1 ? '' : `<button data-n="Link de agendamento">${ic('link')}Link de agendamento</button>`}<button data-n="Trocar de negócio">${ic('trocar')}Trocar de negócio</button><button data-n="Sair">${ic('sair')}Sair</button></div></div>`;
+const criar = t => `<div class="anc cria"><button class="soma" data-pop aria-expanded="false" ${t ? '' : 'aria-label="Criar"'}>${ic('soma')}${t}</button><div class="pop" inert><button data-n="Novo agendamento">${ic('agenda')}Novo agendamento</button><button data-n="Nova comanda">${ic('comanda')}Nova comanda</button></div></div>`;
+const monta = {
+  1: () => `<div class="menu vid">${negocio('')}${criar('Criar')}${pilula('')}<div class="pe"><button data-n="Link de agendamento">${ic('link')}Link de agendamento</button></div></div>`,
+  2: () => `<div class="menu">${negocio('vid')}${pilula('vid')}${criar('')}</div>`,
+  3: () => `<div class="menu">${negocio('vid')}${pilula('vid')}${criar('')}</div>`,
+  4: () => `<div class="menu">${negocio('vid')}${pilula('vid')}${criar('')}</div>`,
+  0: () => `<nav class="menu" aria-label="Menu"><div class="neg"><i class="mono">S</i><span>Studio Bella</span></div>${Object.keys(T).map(k => `<button data-ir="${k}">${T[k]}</button>`).join('')}<button data-n="Link de agendamento">Link de agendamento</button><p>Beleza, plano Profissional<br>Sair</p></nav>`
+};
+// a bolha rosa mede o item escolhido e vai até ele
+function bolha() {
+  const P = $('#pil'), a = P?.querySelector('[aria-current]'); if (!a) return;
+  for (const [k, v] of [['--bx', a.offsetLeft], ['--by', a.offsetTop], ['--bw', a.offsetWidth], ['--bh', a.offsetHeight]]) P.style.setProperty(k, v + 'px');
+}
+function semMover(f) { J.classList.add('mudo'); f(); void J.offsetWidth; J.classList.remove('mudo'); }
+function sinc() { $$('#nav [data-ir]').forEach(b => { if (b.dataset.ir === tela) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); bolha(); }
+function anima() {
+  const P = $('#pil'); if (calmo.matches || !P) return; const ease = 'cubic-bezier(.2,0,0,1)', v = mod < 3;
+  P.querySelector('.bol').animate([{ scale: '1 1' }, { scale: v ? '.94 1.22' : '1.2 .84', offset: .35 }, { scale: '1 1' }], { duration: 400, easing: ease });
+  P.querySelectorAll('[aria-current] svg > *').forEach((q, n) => { q.setAttribute('pathLength', 1); q.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1, opacity: .2 }, { strokeDasharray: '1 1', strokeDashoffset: 0, opacity: 1 }], { duration: 380, delay: n * 45, easing: ease, fill: 'backwards' }).onfinish = () => q.removeAttribute('pathLength'); });
+}
+function conteudo() { const [b, h] = C[tela](); R.innerHTML = `<div class="miolo"><div class="cab"><h2>${T[tela]}</h2>${b}</div>${h}<p class="ex">Negócio, pessoas e números de exemplo.</p></div>`; R.scrollTop = ant = 0; J.classList.remove('enc'); }
+function vai(k) { const muda = k !== tela; tela = k; if (muda) conteudo(); else R.scrollTo({ top: 0, behavior: calmo.matches ? 'auto' : 'smooth' }); sinc(); if (muda) anima(); }
+function fecha(foco) { $$('.pop.on').forEach(p => { p.classList.remove('on'); p.inert = true; const b = p.previousElementSibling; b.setAttribute('aria-expanded', 'false'); if (foco) b.focus(); }); }
+function modelo(n) {
+  mod = n; J.className = `jan m${n}`; semMover(() => { N.innerHTML = monta[n](); sinc(); }); R.scrollTop = ant = 0;
+  $$('#troca button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.m === n)));
+  const [, a, g, p] = M[n]; $('#sobre').innerHTML = `<p>${a}</p><p><b>Ganha</b>${g}</p><p><b>Perde</b>${p}</p>`;
+  if (n === 4) doca();
+  mede();
+}
+// doca: o ícone cresce conforme o mouse chega perto
+function doca() {
+  const P = $('#pil'), bs = [...P.querySelectorAll('button')];
+  P.addEventListener('pointermove', e => { if (calmo.matches || e.pointerType === 'touch') return; bs.forEach(b => { const r = b.getBoundingClientRect(), d = Math.abs(e.clientX - r.left - r.width / 2) / r.width; b.style.setProperty('--z', (1 + .34 * Math.max(0, 1 - d / 1.7)).toFixed(3)); }); });
+  P.addEventListener('pointerleave', () => bs.forEach(b => b.style.removeProperty('--z')));
+}
+const avisa = t => { const a = $('#aviso'); a.textContent = `Aqui abre: ${t}`; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), 1800); };
+
+// a janela tem tamanho de computador e diminui para caber
+function mede() {
+  const larg = $('.pag').clientWidth - parseFloat(getComputedStyle($('.pag')).paddingLeft) * 2, cheia = document.body.classList.contains('cheia');
+  const alt = innerHeight - (cheia ? $('.info').offsetHeight + 24 : $('.info').offsetHeight + 68);
+  const z = Math.min(1, larg / 1200, Math.max(alt, 380) / 700), w = Math.min(larg / z, cheia ? 9999 : 1500), h = Math.min(Math.max(alt / z, 700), cheia ? 9999 : 900);
+  J.style.zoom = z; J.style.width = w + 'px'; J.style.height = h + 'px'; semMover(bolha);
+}
+function telaCheia(v) { document.body.classList.toggle('cheia', v); $('#cheio').textContent = v ? 'Sair da tela cheia' : 'Tela cheia'; $('#cheio').setAttribute('aria-pressed', String(v)); mede(); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) { fecha(); return; }
+  const d = b.dataset;
+  if (d.m) modelo(+d.m);
+  else if (b.id === 'cheio') { const v = !document.body.classList.contains('cheia'); telaCheia(v); try { (v ? document.documentElement.requestFullscreen() : document.fullscreenElement && document.exitFullscreen())?.catch?.(() => {}); } catch (x) { } }
+  else if ('pop' in d) { const era = b.getAttribute('aria-expanded') === 'true'; fecha(); if (!era) { const p = b.nextElementSibling; p.inert = false; p.classList.add('on'); b.setAttribute('aria-expanded', 'true'); if (e.detail === 0) p.querySelector('button').focus(); } }
+  else if (d.ir) { fecha(); vai(d.ir); }
+  else if (d.n) { fecha(); avisa(d.n); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecha(true); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) telaCheia(false); });
+R.addEventListener('scroll', () => { const y = R.scrollTop; if (Math.abs(y - ant) < 8) return; const enc = y > ant && y > 60; ant = y; if ((mod === 3 || mod === 4) && enc !== J.classList.contains('enc')) J.classList.toggle('enc', enc); }, { passive: true });
+const roda = new ResizeObserver(() => mede()); roda.observe($('.pag')); addEventListener('resize', mede);
+// a cápsula muda de altura ao rolar: a bolha acompanha
+const alturas = new ResizeObserver(bolha); new MutationObserver(() => { alturas.disconnect(); const p = $('#pil'); if (p) alturas.observe(p); }).observe(N, { childList: true });
+$('#troca').innerHTML = [1, 2, 3, 4, 0].map(n => `<button data-m="${n}">${M[n][0]}</button>`).join('');
+conteudo(); modelo(1); mede(); document.fonts?.ready.then(() => semMover(bolha));
+}
+</script>
+</body>
+</html>
