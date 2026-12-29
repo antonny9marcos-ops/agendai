@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v43';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v44';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -331,7 +331,7 @@ async function carregarTudo() {
     ...['cursos', 'curso_dias', 'curso_alunos', 'curso_pagamentos', 'curso_despesas'].map(x => todas(() => db.from(x).select('*').eq('negocio_id', n).order('id')).catch(semTab))
   ]);
   S.cAlunos = ca.map(a => ({ id: a.id, curso: a.curso_id, nome: a.nome, tel: a.telefone || '', valor: +a.valor })).sort((a, b) => a.nome.localeCompare(b.nome));
-  S.cPags = cp.map(x => ({ id: x.id, aluno: x.aluno_id, curso: x.curso_id, valor: +x.valor, forma: x.forma, data: x.data }));
+  S.cPags = cp.map(x => ({ id: x.id, aluno: x.aluno_id, curso: x.curso_id, valor: +x.valor, forma: x.forma, data: x.data, insc: !!x.inscricao }));
   S.cDesp = ce.map(x => ({ id: x.id, curso: x.curso_id, desc: x.descricao, valor: +x.valor, data: x.data }));
   S.cursos = cu.map(c => ({ id: c.id, nome: c.nome, pro: c.profissional_id, valor: +c.valor, vagas: c.vagas, lugar: c.lugar || '', cancelado: c.status === 'cancelado', dias: cd.filter(d => d.curso_id === c.id).map(diaDe).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)) }));
   S.fechado = S.cursos.filter(c => !c.cancelado).flatMap(c => c.dias.map(d => ({ ...d, pro: c.pro, nome: c.nome, curso: c.id })));
@@ -2070,6 +2070,7 @@ const F = {
    Tudo de curso fica em S.cursos, S.cAlunos, S.cPags e S.cDesp. Nada daqui entra em fin(), no Painel ou no Caixa do dia. */
 const soma = (l, f = x => x.valor) => r2(l.reduce((t, x) => t + f(x), 0));
 const pagoAluno = id => soma(S.cPags.filter(x => x.aluno === id));
+const inscAluno = id => S.cPags.find(x => x.aluno === id && x.insc);   // a inscrição é parte do valor combinado
 const faltaAluno = a => Math.max(0, r2(a.valor - pagoAluno(a.id)));
 function contaCurso(c) {
   const al = S.cAlunos.filter(a => a.curso === c.id), rec = soma(S.cPags.filter(x => x.curso === c.id)), desp = soma(S.cDesp.filter(x => x.curso === c.id));
@@ -2099,7 +2100,7 @@ function vCursosFin() {
     `<p class="mut" style="margin-top:-8px">Aqui só entra o dinheiro dos cursos. O dos atendimentos fica em <a href="#financeiro">Financeiro</a>.</p>
   <div class="kpis"><div class="kpi"><span>Faturamento</span><b>${brl(rec)}</b><small>recebido no mês</small></div><div class="kpi"><span>Despesas</span><b>${brl(dt)}</b><small>dos cursos, no mês</small></div><div class="kpi"><span>Lucro</span><b${cor(luc)}>${brl(luc)}</b><small>faturamento menos despesas</small></div><div class="kpi"><span>A receber</span><b>${brl(falta)}</b><small>de todos os cursos</small></div></div>
   <div class="box" style="padding-bottom:6px"><h3>Resultado de cada curso</h3><p class="mut" style="margin-top:0">Desde o começo, somando todos os meses.</p><table class="stack"><thead><tr><th>Curso</th><th>Alunos</th><th>Recebido</th><th>Despesas</th><th>Lucro</th></tr></thead><tbody>${[...S.cursos].sort((a, b) => (b.dias[0]?.data || '').localeCompare(a.dias[0]?.data || '')).map(c => { const k = contaCurso(c); return `<tr><td><button class="lnk" data-act="curso" data-id="${c.id}">${esc(c.nome)}</button>${c.cancelado ? ' <span class="chip">Cancelado</span>' : ''}</td><td>${k.al.length}</td><td>${brl(k.rec)}</td><td>${brl(k.desp)}</td><td><b${cor(k.lucro)}>${brl(k.lucro)}</b></td></tr>`; }).join('') || '<tr><td colspan="5" class="mut">Nenhum curso ainda.</td></tr>'}</tbody></table></div>
-  <div class="box" style="padding-bottom:6px"><h3>Pagamentos do mês</h3><table class="stack"><thead><tr><th>Aluno</th><th>Curso</th><th>Dia</th><th>Forma</th><th>Valor</th></tr></thead><tbody>${pg.map(x => `<tr><td>${esc(S.cAlunos.find(a => a.id === x.aluno)?.nome)}</td><td>${nome(x.curso)}</td><td>${dBR(x.data)}</td><td>${FORMAS[x.forma]}</td><td>${brl(x.valor)}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum pagamento neste mês.</td></tr>'}</tbody></table></div>
+  <div class="box" style="padding-bottom:6px"><h3>Pagamentos do mês</h3><table class="stack"><thead><tr><th>Aluno</th><th>Curso</th><th>Dia</th><th>Forma</th><th>Valor</th></tr></thead><tbody>${pg.map(x => `<tr><td>${esc(S.cAlunos.find(a => a.id === x.aluno)?.nome)}</td><td>${nome(x.curso)}</td><td>${dBR(x.data)}</td><td>${FORMAS[x.forma]}${x.insc ? ' (inscrição)' : ''}</td><td>${brl(x.valor)}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum pagamento neste mês.</td></tr>'}</tbody></table></div>
   <div class="box" style="padding-bottom:6px"><h3>Despesas do mês</h3><table class="stack"><thead><tr><th>Descrição</th><th>Curso</th><th>Dia</th><th>Valor</th><th></th></tr></thead><tbody>${dp.map(x => `<tr><td>${esc(x.desc)}</td><td>${nome(x.curso)}</td><td>${dBR(x.data)}</td><td>${brl(x.valor)}</td><td><button class="btn s perigo" data-act="delcudesp" data-id="${x.id}" aria-label="Excluir despesa ${esc(x.desc)}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhuma despesa neste mês.</td></tr>'}</tbody></table></div>`;
 }
 
@@ -2109,41 +2110,50 @@ function mCurso(id) {
   modal(`<h2>${esc(c.nome)}</h2>${c.cancelado ? '<p><span class="chip falta">Cancelado</span></p>' : ''}
   <dl class="dl"><dt>Quando</dt><dd>${c.dias.map(d => `${dataCurta(d.data)}, ${horasDia(d)}`).join('<br>')}</dd>${c.lugar ? `<dt>Lugar</dt><dd>${esc(c.lugar)}</dd>` : ''}<dt>Quem ministra</dt><dd>${esc(byId('equipe', c.pro)?.nome || 'Profissional removido')}</dd><dt>Valor por aluno</dt><dd>${brl(c.valor)}</dd></dl>
   <h3 style="margin-top:20px">Alunos <span class="mut" style="font-weight:400">· ${vagasCurso(c, k.al.length)}</span></h3>
-  ${k.al.map(a => { const f = faltaAluno(a), p = pagoAluno(a.id); return `<div class="row"><div class="g"><button class="lnk" data-act="aluno" data-id="${a.id}">${esc(a.nome)}</button><small>${f ? `${p ? `Pagou ${brl(p)}, falta` : 'Falta pagar'} ${brl(f)}` : a.valor ? `Pagou ${brl(p)}` : 'Sem cobrança'}</small></div>${f && !c.cancelado ? `<button class="btn s" data-act="cureceber" data-id="${a.id}" aria-label="Receber de ${esc(a.nome)}">Receber</button>` : ''}</div>`; }).join('') || '<p class="mut" style="margin:0">Nenhum aluno ainda.</p>'}
+  ${k.al.map(a => { const f = faltaAluno(a), p = pagoAluno(a.id); return `<div class="row"><div class="g"><button class="lnk" data-act="aluno" data-id="${a.id}">${esc(a.nome)}</button><small>${f ? `${p ? `Pagou ${brl(p)}, falta` : 'Falta pagar'} ${brl(f)}` : a.valor ? `Pagou ${brl(p)}` : 'Sem cobrança'}</small>${inscAluno(a.id) ? `<small>Inscrição: ${brl(inscAluno(a.id).valor)}</small>` : ''}</div>${f && !c.cancelado ? `<button class="btn s" data-act="cureceber" data-id="${a.id}" aria-label="Receber de ${esc(a.nome)}">Receber</button>` : ''}</div>`; }).join('') || '<p class="mut" style="margin:0">Nenhum aluno ainda.</p>'}
   ${c.cancelado ? '' : cheio ? '<p class="mut nota">Vagas preenchidas. Para colocar mais alguém, aumente as vagas em Editar curso.</p>' : `<button class="btn p" data-act="novoaluno" data-id="${id}" style="margin-top:12px">Adicionar aluno</button>`}
   <h3 style="margin-top:20px">Dinheiro do curso</h3><dl class="dl"><dt>Recebido</dt><dd>${brl(k.rec)}</dd><dt>Falta receber</dt><dd>${brl(k.falta)}</dd><dt>Despesas</dt><dd>${brl(k.desp)}</dd><dt>Lucro até agora</dt><dd${k.lucro < 0 ? ' style="color:var(--red)"' : ''}>${brl(k.lucro)}</dd></dl>
   <div class="acts">${c.cancelado ? `<button class="btn" data-act="reativacurso" data-id="${id}" style="margin-right:auto">Reativar curso</button>` : `<button class="btn perigo" data-act="cancelacurso" data-id="${id}" style="margin-right:auto">Cancelar curso</button>`}<button class="btn" data-act="cudesp" data-id="${id}">Nova despesa</button><button class="btn" data-act="editacurso" data-id="${id}">Editar curso</button><button class="btn" data-act="close">Fechar</button></div>`);
 }
-const linhaDia = d => `<div class="cu-dia"><label>Dia<input type="date" name="data" required value="${d.data}"></label><label>Começa<input type="time" name="ini" required value="${d.hora}"></label><label>Termina<input type="time" name="fim" required value="${hm(tm(d.hora) + d.dur)}"></label><button type="button" class="btn s" data-act="cumenos">Tirar</button></div>`;
-const soUmDia = () => { const l = [...document.querySelectorAll('.cu-dia [data-act=cumenos]')]; l.forEach(b => b.hidden = l.length < 2); };
+const linhaDia = d => `<div class="cu-dia"><label><span class="cu-n">Dia</span><input type="date" name="data" required value="${d.data}"></label><label>Começa<input type="time" name="ini" required value="${d.hora}"></label><label>Termina<input type="time" name="fim" required value="${hm(tm(d.hora) + d.dur)}"></label><button type="button" class="btn s" data-act="cumenos">Tirar</button></div>`;
+// numera os dias; com um dia só, não dá para tirar
+const contaDias = () => { const l = [...document.querySelectorAll('.cu-dia')]; l.forEach((x, i) => { const b = x.querySelector('[data-act=cumenos]'); b.hidden = l.length < 2; b.setAttribute('aria-label', `Tirar o ${i + 1}º dia`); x.querySelector('.cu-n').textContent = l.length < 2 ? 'Dia' : `${i + 1}º dia`; }); };
+// curso novo: o 2º dia acompanha o 1º (dia seguinte, mesmo horário) até a pessoa mexer nele
+function seguePrimeiro(t) {
+  const [a, b] = document.querySelectorAll('.cu-dia'), n = t.name; if (b?.contains(t)) { delete t.dataset.segue; return; }
+  const alvo = a?.contains(t) && b?.querySelector(`[name=${n}][data-segue]`); if (alvo && t.value) alvo.value = n === 'data' ? addD(t.value, 1) : t.value;
+}
 function mEditaCurso(id) {
-  const c = id ? S.cursos.find(x => x.id === id) : { nome: '', pro: S.meuPro || S.equipe[0]?.id, valor: '', vagas: '', lugar: '', dias: [{ data: addD(today(), 1), hora: S.biz.abre, dur: Math.min(240, tm(S.biz.fecha) - tm(S.biz.abre)) }] };
+  const c = id ? S.cursos.find(x => x.id === id) : { nome: '', pro: S.meuPro || S.equipe[0]?.id, valor: '', vagas: '', lugar: '', dias: [1, 2].map(n => ({ data: addD(today(), n), hora: S.biz.abre, dur: Math.min(240, tm(S.biz.fecha) - tm(S.biz.abre)) })) };
   const semMov = id && !S.cPags.some(x => x.curso === id) && !S.cDesp.some(x => x.curso === id);
   modal(`<h2>${id ? 'Editar' : 'Novo'} curso</h2><form data-form="curso" data-id="${id || ''}"><label for="cu-nome">Nome do curso</label><input id="cu-nome" name="nome" required minlength="2" maxlength="80" value="${esc(c.nome)}">
-  <h3 style="margin-top:16px">Dias do curso</h3><p class="mut" style="margin-top:0">A agenda de quem ministra fica fechada nesses horários.</p><div id="cu-dias">${c.dias.map(linhaDia).join('')}</div><button type="button" class="btn s" data-act="cumais">Adicionar outro dia</button>
+  <h3 style="margin-top:16px">Dias do curso</h3><p class="mut" style="margin-top:0">A agenda de quem ministra fica fechada nesses horários.${id ? '' : ' Se o curso for de um dia só, toque em Tirar.'}</p><div id="cu-dias">${c.dias.map(linhaDia).join('')}</div><button type="button" class="btn s" data-act="cumais">Adicionar outro dia</button>
   <label for="cu-pro" style="margin-top:16px">Quem ministra</label><select id="cu-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === c.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
   <div class="grid2"><div><label for="cu-valor">Valor por aluno (R$)</label><input id="cu-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" required value="${c.valor}"></div><div><label for="cu-vagas">Vagas (opcional)</label><input id="cu-vagas" name="vagas" type="number" min="1" max="999" step="1" inputmode="numeric" value="${c.vagas || ''}"></div></div>
   ${id ? '<p class="mut nota">Mudar o valor vale para os próximos alunos. Quem já está no curso continua com o valor combinado.</p>' : ''}
-  <label for="cu-lugar">Lugar (opcional)</label><input id="cu-lugar" name="lugar" maxlength="120" value="${esc(c.lugar)}">${foot(semMov ? 'excluicurso' : '', 'Excluir curso')}</form>`); soUmDia();
+  <label for="cu-lugar">Lugar (opcional)</label><input id="cu-lugar" name="lugar" maxlength="120" value="${esc(c.lugar)}">${foot(semMov ? 'excluicurso' : '', 'Excluir curso')}</form>`); contaDias(); if (!id) document.querySelectorAll('.cu-dia:nth-child(2) input').forEach(x => x.dataset.segue = '1');
 }
-const camposPag = v => `<div class="grid2"><div><label for="cp-valor">Valor recebido (R$)</label><input id="cp-valor" name="pago" type="number" min="0" step="0.01" inputmode="decimal" value="${v}"></div><div><label for="cp-forma">Forma de pagamento</label><select id="cp-forma" name="forma">${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div></div><label for="cp-data">Dia do pagamento</label><input id="cp-data" name="data" type="date" required max="${today()}" value="${today()}">`;
+const camposPag = (v, rot = 'Valor recebido (R$)') => `<div class="grid2"><div><label for="cp-valor">${rot}</label><input id="cp-valor" name="pago" type="number" min="0" step="0.01" inputmode="decimal" value="${v}"></div><div><label for="cp-forma">Forma de pagamento</label><select id="cp-forma" name="forma">${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div></div><label for="cp-data">Dia do pagamento</label><input id="cp-data" name="data" type="date" required max="${today()}" value="${today()}">`;
 function mAluno(curso, id) {
   const c = S.cursos.find(x => x.id === curso), a = id ? S.cAlunos.find(x => x.id === id) : { nome: '', tel: '', valor: c.valor }, pg = id ? S.cPags.filter(x => x.aluno === id).sort((x, y) => x.data.localeCompare(y.data)) : [];
   modal(`<h2>${id ? 'Aluno' : 'Novo aluno'}</h2><p class="mut" style="margin-top:-6px">${esc(c.nome)}</p><form data-form="aluno" data-id="${id || ''}"><input type="hidden" name="curso" value="${curso}"><label for="al-nome">Nome</label><input id="al-nome" name="nome" required minlength="2" maxlength="120" value="${esc(a.nome)}">
   <div class="grid2"><div><label for="al-tel">WhatsApp (opcional)</label><input id="al-tel" name="tel" type="tel" inputmode="tel" value="${esc(a.tel)}"></div><div><label for="al-valor">Valor combinado (R$)</label><input id="al-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" required value="${a.valor}"></div></div>
-  ${id ? `<h3 style="margin-top:16px">Pagamentos</h3>${pg.map(x => `<div class="row"><div class="g"><b>${brl(x.valor)}</b><small>${dBR(x.data)} · ${FORMAS[x.forma]}</small></div><button type="button" class="btn s perigo" data-act="delcupag" data-id="${x.id}" aria-label="Excluir pagamento de ${brl(x.valor)}">Excluir</button></div>`).join('') || '<p class="mut" style="margin:0">Nada recebido ainda.</p>'}` : `<h3 style="margin-top:16px">Já pagou alguma parte?</h3><p class="mut" style="margin-top:0">Se ainda não pagou, deixe o valor recebido vazio.</p>${camposPag('')}`}
-  <div class="acts">${id && !pg.length ? '<button type="button" class="btn perigo" data-act="delaluno" style="margin-right:auto">Tirar do curso</button>' : ''}<button type="button" class="btn" data-act="curso" data-id="${curso}">Voltar</button><button class="btn p">Salvar</button></div></form>`);
+  ${id ? `<h3 style="margin-top:16px">Pagamentos</h3>${pg.map(x => `<div class="row"><div class="g"><b>${brl(x.valor)}</b><small>${x.insc ? 'Inscrição · ' : ''}${dBR(x.data)} · ${FORMAS[x.forma]}</small></div><button type="button" class="btn s perigo" data-act="delcupag" data-id="${x.id}" aria-label="Excluir pagamento de ${brl(x.valor)}">Excluir</button></div>`).join('') || '<p class="mut" style="margin:0">Nada recebido ainda.</p>'}` : `<h3 style="margin-top:16px">Inscrição</h3><p class="mut" style="margin-top:0">O valor da inscrição já é descontado do total do curso. Se ainda não pagou, deixe vazio.</p>${camposPag('', 'Valor pago na inscrição (R$)')}<p id="al-falta" aria-live="polite" style="font-weight:700;margin:14px 0 0"></p>`}
+  <div class="acts">${id && !pg.length ? '<button type="button" class="btn perigo" data-act="delaluno" style="margin-right:auto">Tirar do curso</button>' : ''}<button type="button" class="btn" data-act="curso" data-id="${curso}">Voltar</button><button class="btn p">Salvar</button></div></form>`); poeFalta();
 }
+// quanto ainda falta depois da inscrição, enquanto a pessoa digita
+function poeFalta() { const p = $('#al-falta'), f = p?.closest('form'); if (!f) return; const v = r2(f.valor.value), i = r2(f.pago.value); p.textContent = i > v ? 'A inscrição está maior que o valor combinado' : i && i === v ? 'Curso todo pago' : `Falta pagar ${brl(v - i)}`; }
+document.addEventListener('input', e => { if (e.target.form?.dataset.form === 'aluno') poeFalta(); });
 function mReceberCurso(id) {
-  const a = S.cAlunos.find(x => x.id === id); modal(`<h2>Receber de ${esc(a.nome)}</h2><p class="mut" style="margin-top:-6px">Falta ${brl(faltaAluno(a))}. Pode receber só uma parte.</p><form data-form="cureceber" data-id="${id}">${camposPag(faltaAluno(a))}<div class="acts"><button type="button" class="btn" data-act="curso" data-id="${a.curso}">Voltar</button><button class="btn p">Receber</button></div></form>`);
+  const a = S.cAlunos.find(x => x.id === id); modal(`<h2>Receber de ${esc(a.nome)}</h2><p class="mut" style="margin-top:-6px">Falta ${brl(faltaAluno(a))}. Pode receber só uma parte.</p><form data-form="cureceber" data-id="${id}">${camposPag(faltaAluno(a))}${inscAluno(id) ? '' : '<label class="chk" style="margin-top:14px"><input type="checkbox" name="insc" value="1"> <span>É o pagamento da inscrição</span></label>'}<div class="acts"><button type="button" class="btn" data-act="curso" data-id="${a.curso}">Voltar</button><button class="btn p">Receber</button></div></form>`);
 }
 function mDespCurso(id) {
   modal(`<h2>Nova despesa de curso</h2><form data-form="cudesp" data-id="${id || ''}"><label for="cd-desc">Descrição</label><input id="cd-desc" name="desc" required maxlength="120"><label for="cd-curso">Curso</label><select id="cd-curso" name="curso"><option value="">Cursos em geral</option>${S.cursos.map(c => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.nome)}${c.dias[0] ? ` (${dBR(c.dias[0].data)})` : ''}</option>`).join('')}</select><div class="grid2"><div><label for="cd-valor">Valor (R$)</label><input id="cd-valor" name="valor" type="number" min="0.01" step="0.01" inputmode="decimal" required></div><div><label for="cd-data">Dia</label><input id="cd-data" name="data" type="date" required value="${today()}"></div></div>${foot()}</form>`);
 }
 Object.assign(A, {
   cursoaba: go, novocurso: () => mEditaCurso(), editacurso: id => mEditaCurso(id), curso: id => mCurso(id), novoaluno: id => mAluno(id), aluno: id => mAluno(S.cAlunos.find(a => a.id === id).curso, id), cureceber: id => mReceberCurso(id), cudesp: id => mDespCurso(id),
-  cumais() { const u = [...document.querySelectorAll('.cu-dia')].at(-1), v = n => u.querySelector(`[name=${n}]`).value, i = v('ini') || S.biz.abre, f = v('fim'); $('#cu-dias').insertAdjacentHTML('beforeend', linhaDia({ data: addD(v('data') || today(), 1), hora: i, dur: Math.max(30, tm(f || S.biz.fecha) - tm(i)) })); soUmDia(); [...document.querySelectorAll('.cu-dia [name=data]')].at(-1).focus(); },
-  cumenos(id, b) { b.closest('.cu-dia').remove(); soUmDia(); $('.cu-dia [name=data]').focus(); },
+  cumais() { const u = [...document.querySelectorAll('.cu-dia')].at(-1), v = n => u.querySelector(`[name=${n}]`).value, i = v('ini') || S.biz.abre, f = v('fim'); $('#cu-dias').insertAdjacentHTML('beforeend', linhaDia({ data: addD(v('data') || today(), 1), hora: i, dur: Math.max(30, tm(f || S.biz.fecha) - tm(i)) })); contaDias(); [...document.querySelectorAll('.cu-dia [name=data]')].at(-1).focus(); },
+  cumenos(id, b) { b.closest('.cu-dia').remove(); contaDias(); $('.cu-dia [name=data]').focus(); },
   cancelacurso(id) { const c = S.cursos.find(x => x.id === id), k = contaCurso(c); confirmar('Cancelar curso?', `A agenda abre de novo nos horários de ${esc(c.nome)}.${k.rec ? ` Os ${brl(k.rec)} já recebidos continuam no financeiro. Se devolver o dinheiro, exclua o pagamento na ficha do aluno.` : ''}`, 'cancelacursook', id, 'Cancelar curso', true); },
   async cancelacursook(id) { if (await q(db.rpc('situacao_curso', { p_id: id, p_status: 'cancelado' }))) { close(); toast('Curso cancelado. A agenda está aberta de novo.'); await recarregar(); } },
   async reativacurso(id) { if (await q(db.rpc('situacao_curso', { p_id: id, p_status: 'ativo' }))) { toast('Curso reativado'); await recarregar(); mCurso(id); } },
@@ -2167,19 +2177,19 @@ Object.assign(F, {
     const tel = digits(v.tel), valor = r2(v.valor), pago = r2(v.pago);
     if (tel && (tel.length < 10 || tel.length > 15)) { falha('Informe o WhatsApp com DDD', '[name=tel]'); return; }
     if (id && valor < pagoAluno(id)) { falha(`Este aluno já pagou ${brl(pagoAluno(id))}. O valor combinado não pode ser menor.`, '[name=valor]'); return; }
-    if (pago > valor) { falha('O valor recebido não pode passar do combinado', '[name=pago]'); return; }
+    if (pago > valor) { falha('A inscrição não pode passar do valor combinado', '[name=pago]'); return; }
     const campos = { nome: v.nome.trim(), telefone: tel || null, valor };
     if (id) { if (!await q(db.from('curso_alunos').update(campos).eq('id', id))) return; }
     else {
       const novo = uuid(); if (!await q(db.from('curso_alunos').insert({ id: novo, negocio_id: S.biz.id, curso_id: v.curso, ...campos }))) return;
-      if (pago > 0 && !await q(db.from('curso_pagamentos').insert({ negocio_id: S.biz.id, curso_id: v.curso, aluno_id: novo, valor: pago, forma: v.forma, data: v.data }))) { falha.form = null; toast('O aluno entrou no curso, mas o pagamento não foi gravado. Toque em Receber para tentar de novo.', { erro: true }); await recarregar(); mCurso(v.curso); return; }
+      if (pago > 0 && !await q(db.from('curso_pagamentos').insert({ negocio_id: S.biz.id, curso_id: v.curso, aluno_id: novo, valor: pago, forma: v.forma, data: v.data, inscricao: true }))) { falha.form = null; toast('O aluno entrou no curso, mas a inscrição não foi gravada. Toque em Receber para tentar de novo.', { erro: true }); await recarregar(); mCurso(v.curso); return; }
     }
     toast(id ? 'Aluno salvo' : 'Aluno adicionado'); await recarregar(); mCurso(v.curso);
   },
   async cureceber(v, id) {
     const a = S.cAlunos.find(x => x.id === id), pago = r2(v.pago); if (!(pago > 0)) { falha('Informe o valor recebido', '[name=pago]'); return; }
     if (pago > faltaAluno(a)) { falha(`Falta só ${brl(faltaAluno(a))}`, '[name=pago]'); return; }
-    if (await q(db.from('curso_pagamentos').insert({ negocio_id: S.biz.id, curso_id: a.curso, aluno_id: id, valor: pago, forma: v.forma, data: v.data }))) { toast('Pagamento registrado'); await recarregar(); mCurso(a.curso); }
+    if (await q(db.from('curso_pagamentos').insert({ negocio_id: S.biz.id, curso_id: a.curso, aluno_id: id, valor: pago, forma: v.forma, data: v.data, inscricao: !!v.insc }))) { toast('Pagamento registrado'); await recarregar(); mCurso(a.curso); }
   },
   async cudesp(v, id) { if (await q(db.from('curso_despesas').insert({ negocio_id: S.biz.id, curso_id: v.curso || null, descricao: v.desc.trim(), valor: r2(v.valor), data: v.data }))) { toast('Despesa registrada'); ui.mesCurso = v.data.slice(0, 7); await recarregar(); id ? mCurso(id) : close(); } }
 });
@@ -2197,6 +2207,7 @@ document.addEventListener('submit', async e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'dia' && t.value) { ui.dia = t.value; render(); }
+  else if (t.closest('.cu-dia')) seguePrimeiro(t);
   else if (t.id === 'cu-mes' && t.value) { ui.mesCurso = t.value; render(); }
   else if (t.id === 'mes' && t.value) { ui.mes = t.value; render(); }
   else if (t.id === 'eqdia' && t.value) { ui.eqDia = t.value; render(); }
