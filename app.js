@@ -106,10 +106,17 @@ const somaIt = (a, f = () => true) => (a.itens || []).filter(f).reduce((t, i) =>
 const bruto = a => base(a) + somaIt(a);
 const val = a => Math.max(0, r2(bruto(a) - (+a.desc || 0)));            // total da comanda, sem gorjeta
 const valCom = a => { const b = bruto(a); return b ? (base(a) + somaIt(a, i => i.tipo === 'servico')) * val(a) / b : 0; }; // comissão só sobre serviços, desconto proporcional
-const pagoV = a => (a.pags || []).reduce((t, x) => t + (+x.valor || 0), 0);
+// Sinal: parte paga para marcar o horário. Fica fora de pags para "Desfazer" e "Reabrir comanda" não apagarem.
+const sinRec = a => +a.sinal > 0 && a.sinEm && !a.sinDev ? +a.sinal : 0;              // recebido e não devolvido
+const sinPend = a => a.status === 'marcado' && +a.sinal > 0 && !a.sinEm;              // horário guardado, esperando pagar
+const sinVenceu = a => a.status === 'cancelado' && +a.sinal > 0 && !a.sinEm && !a.sinAv && a.sinAte && new Date(a.sinAte) <= new Date();
+const sinFicou = a => a.status === 'falta' || a.status === 'cancelado' ? sinRec(a) : 0; // o cliente não veio e o sinal ficou com o negócio
+const pagsV = a => (a.pags || []).reduce((t, x) => t + (+x.valor || 0), 0);
+const pagoV = a => pagsV(a) + sinRec(a);
 const saldo = a => Math.max(0, r2(val(a) + (+a.gorj || 0) - pagoV(a)));
 const aberta = a => a.status === 'concluido' && !a.pago;
 const wa = (tel, msg) => { let d = digits(tel); if (d.length <= 11) d = '55' + d; return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`; };
+const linkSinal = id => `${location.origin}${location.pathname}?sinal=${id}`;
 const linkPublico = () => `${location.origin}${location.pathname}?agendar=${encodeURIComponent(S.biz.slug)}`;
 // Aviso no rodapé: o de sucesso some sozinho; o de erro e o de "Desfazer" ficam até a pessoa fechar
 function toast(t, op = {}) {
@@ -282,7 +289,8 @@ async function carregarNegocio() {
   const salvo = lsGet(LS_NEG), m = lista.find(x => x.negocios.id === salvo) || lista[0], n = m.negocios;
   S = {
     biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento,
-      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {}, logo: n.logo_url || '', agendarPor: n.agendar_por || 'servico' },
+      fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {}, logo: n.logo_url || '', agendarPor: n.agendar_por || 'servico',
+      sinal: { ativo: !!n.sinal_ativo, pct: n.sinal_pct || 50, pix: n.sinal_pix || '', prazo: n.sinal_prazo_min || 240, devolve: n.sinal_devolve_h ?? 24 } },
     papel: m.papel, lista: lista.map(x => ({ id: x.negocios.id, nome: x.negocios.nome, papel: x.papel })),
     meta: +n.meta_mensal || 0, servicos: [], equipe: [], clientes: [], ags: [], despesas: [], convites: []
   };
@@ -297,7 +305,7 @@ async function carregarMinhaAgenda() {
   Object.assign(S, { produtos: [], despesas: [], convites: [], meuPro: p?.id || null,
     equipe: p ? [{ id: p.id, nome: p.nome, uid: user.id, foto: p.foto_url || '', dias: p.dias?.length ? p.dias : null, abre: p.abre?.slice(0, 5) || '', fecha: p.fecha?.slice(0, 5) || '', servs: [], precos: {} }] : [],
     clientes: l.map(a => ({ id: a.id, nome: a.cliente })), servicos: l.map(a => ({ id: a.id, nome: a.servico })),
-    ags: l.map(a => ({ id: a.id, cli: a.id, srv: a.id, pro: p.id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, origem: a.origem, desfaz: a.desfaz })) });
+    ags: l.map(a => ({ id: a.id, cli: a.id, srv: a.id, pro: p.id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, origem: a.origem, desfaz: a.desfaz, sinal: +a.sinal || 0, sinSit: a.sinal_sit || '', sinEdita: !!a.sinal_edita, horaEdita: !!a.hora_edita })) });
 }
 async function carregarTudo() {
   if (!gestor()) return carregarMinhaAgenda();
@@ -321,7 +329,7 @@ async function carregarTudo() {
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em, token: c.token }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '', avL: !!c.aceita_lembrete, avLEm: c.aceite_lembrete_em || '', avLOrig: c.aceite_lembrete_origem || '', resg: c.fidelidade_resgates || 0, token: c.cartao_token, retAv: c.retorno_avisado_em || '' }));
-  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, lemb: a.lembrete_em, conf: a.confirmado_em, env: S.envios.find(e => e.agendamento_id === a.id && +new Date(e.inicio) === +new Date(a.inicio)) || null }));
+  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, sinal: +a.sinal || 0, sinAte: a.sinal_ate || null, sinAv: a.sinal_avisado_em || null, sinEm: a.sinal_em || null, sinForma: a.sinal_forma || 'pix', sinDev: a.sinal_devolvido_em || null, sinPor: a.sinal_mudou_por || '', horaPor: a.horario_mudou_por || '', lemb: a.lembrete_em, conf: a.confirmado_em, env: S.envios.find(e => e.agendamento_id === a.id && +new Date(e.inicio) === +new Date(a.inicio)) || null }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
 async function recarregar() { try { await carregarTudo(); } catch (e) { falha(erroMsg(e)); } render(); }
@@ -362,10 +370,11 @@ const quando = d => d === today() ? 'hoje' : d === addD(today(), 1) ? 'amanhã' 
 const MODELOS = {
   confirmacao: ['Confirmação do agendamento', 'Sai logo depois que você marca ou remarca um horário.', 'Olá, {nome}! Seu horário em {negocio} está marcado: {servico}, {dia} às {hora}. Qualquer dúvida, é só chamar por aqui.'],
   lembrete: ['Lembrete do horário', 'Sai pela tela Lembretes, na véspera ou no dia.', 'Olá, {nome}! Passando para lembrar do seu horário em {negocio}: {servico}, {dia} às {hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.'],
+  sinal: ['Pedido de sinal', 'Sai quando o horário precisa de sinal. Aqui, {link} é a página com a chave Pix.', 'Olá, {nome}! Para confirmar seu horário em {negocio} ({servico}, {dia} às {hora}), falta pagar o sinal de {sinal} até {prazo}. A chave Pix está aqui: {link}'],
   retorno: ['Hora de voltar', 'Sai pela lista Hora de voltar, só para quem aceitou receber avisos.', 'Oi, {nome}! Já está na hora de marcar de novo: {servico}, em {negocio}. Escolha o melhor horário por aqui: {link}\n\n{fidelidade}'],
   aniversario: ['Aniversário', 'Sai pelo botão Parabenizar no painel.', 'Feliz aniversário, {nome}! A equipe {negocio} deseja um dia incrível.']
 };
-const VARS = [['nome', 'primeiro nome'], ['servico', 'serviço'], ['dia', 'dia'], ['hora', 'hora'], ['profissional', 'quem atende'], ['negocio', 'seu negócio'], ['link', 'link de agendamento'], ['fidelidade', 'progresso do cartão'], ['cartao', 'link do cartão']];
+const VARS = [['nome', 'primeiro nome'], ['servico', 'serviço'], ['dia', 'dia'], ['hora', 'hora'], ['profissional', 'quem atende'], ['negocio', 'seu negócio'], ['link', 'link de agendamento'], ['fidelidade', 'progresso do cartão'], ['cartao', 'link do cartão'], ['sinal', 'valor do sinal'], ['prazo', 'prazo do sinal']];
 const modelo = k => (S.biz.modelos?.[k] || '').trim() || MODELOS[k][2];
 const semAcento = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 // troca {nome}, {serviço} etc. pelos dados; espaços que sobrarem vazios somem
@@ -374,8 +383,10 @@ const primeiro = c => (c?.nome || '').split(' ')[0];
 const linkCartao = c => `${location.origin}${location.pathname}?cartao=${c.token}`;
 const DOWL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const diaTxt = d => { const q = quando(d); return q === 'hoje' || q === 'amanhã' ? `${q} (${dBR(d)})` : `${DOWL[parse(d).getDay()]}, ${dBR(d)}`; };
-const varsBase = c => ({ nome: primeiro(c), negocio: S.biz.nome, link: linkPublico(), cartao: S.biz.fid.ativa && c?.token ? linkCartao(c) : '', fidelidade: '', servico: '', dia: '', hora: '', profissional: '' });
+const varsBase = c => ({ nome: primeiro(c), negocio: S.biz.nome, link: linkPublico(), cartao: S.biz.fid.ativa && c?.token ? linkCartao(c) : '', fidelidade: '', servico: '', dia: '', hora: '', profissional: '', sinal: '', prazo: '' });
 const varsAg = a => { const c = byId('clientes', a.cli); return { ...varsBase(c), servico: byId('servicos', a.srv)?.nome || 'atendimento', dia: diaTxt(a.data), hora: a.hora, profissional: byId('equipe', a.pro)?.nome || '' }; };
+const ateTxt = iso => { if (!iso) return ''; const l = local(iso); return `${quando(l.data)} às ${l.hora}`; };
+const msgSinal = a => preencher(modelo('sinal'), { ...varsAg(a), sinal: brl(a.sinal), prazo: ateTxt(a.sinAte) || 'o quanto antes', link: linkSinal(a.id) });
 const msgLembrete = a => preencher(modelo('lembrete'), varsAg(a));
 const msgAniv = c => preencher(modelo('aniversario'), varsBase(c));
 // cartão fidelidade (contado no servidor, com todo o histórico)
@@ -410,7 +421,7 @@ const temTel = a => digits(byId('clientes', a.cli)?.tel).length >= 10;
 const btnLemb = (a, cls = 's') => !temTel(a) ? `<button class="btn ${cls}" data-act="cli" data-id="${a.cli}" title="Cadastre o WhatsApp do cliente">Sem WhatsApp</button>` : `<button class="btn ${cls}" data-act="lemb" data-id="${a.id}">${a.lemb ? 'Reenviar' : 'Lembrete'}</button>`;
 const chipLemb = a => a.conf ? '<span class="chip concluido">Confirmou</span>' : a.env?.resposta === 'nao_vai' ? '<span class="chip falta">Não vai poder ir</span>' : a.env?.status === 'falhou' && !a.lemb ? '<span class="chip falta">Automático falhou</span>' : a.lemb ? '<span class="chip">Lembrete enviado</span>' : '';
 const proxDiaAberto = () => { let d = addD(today(), 1); for (let i = 0; i < 7 && !S.biz.dias.includes(parse(d).getDay()); i++) d = addD(d, 1); return d; };
-const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !a.lemb && !a.conf);
+const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !sinPend(a) && !a.lemb && !a.conf);
 const inMes = (d, m) => d.slice(0, 7) === m;
 // Ganhos de um profissional numa lista de atendimentos (só concluídos e pagos)
 // c = comissão (só serviços), g = gorjetas (100% do profissional, fora do faturamento)
@@ -420,11 +431,12 @@ function fin(m) {
   const ags = S.ags.filter(a => inMes(a.data, m));
   const rec = ags.filter(a => a.status === 'concluido' && a.pago).reduce((t, a) => t + val(a), 0);
   const mul = ags.filter(a => a.status === 'falta' && a.multaPaga).reduce((t, a) => t + (+a.multa || 0), 0);
+  const sin = ags.reduce((t, a) => t + sinFicou(a), 0);
   const desp = S.despesas.filter(d => d.tipo === 'fixa' ? d.data.slice(0, 7) <= m : inMes(d.data, m));
   const dt = desp.reduce((t, d) => t + (+d.valor || 0), 0);
   const com = S.equipe.map(p => comDe(ags, p));
   const ct = com.reduce((t, x) => t + x.c, 0);
-  return { ags, rec: rec + mul, mul, desp, dt, com, ct, lucro: rec + mul - dt - ct, faltas: ags.filter(a => a.status === 'falta').length };
+  return { ags, rec: rec + mul + sin, mul, sin, desp, dt, com, ct, lucro: rec + mul + sin - dt - ct, faltas: ags.filter(a => a.status === 'falta').length };
 }
 function cliStats(c) {
   const as = S.ags.filter(a => a.cli === c.id), done = as.filter(a => a.status === 'concluido');
@@ -741,7 +753,7 @@ function vPainel() {
   const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
   return head(`Olá, ${esc(S.biz.nome)}`, `<div class="ctl"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`) +
     (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
-    caixaLemb + boxAbertas() + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
+    caixaLemb + boxSinais() + boxAbertas() + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
     `<h2 class="sec">Seu ${MES[+mm - 1]} até hoje</h2>
   <div class="kpis">
    <div class="kpi"><span>Faturamento</span><b>${brl(D.rec)}</b>${delta(D.rec, D.recAnt)}<div class="meter" title="Meta ${brl(S.meta)}"><i style="width:${pct}%"></i></div><small>${S.meta ? `${pct}% da meta de ${brl(S.meta)}` : '<a href="#financeiro">Definir meta do mês</a>'}</small></div>
@@ -773,10 +785,11 @@ function dash() {
   const entre = (a, de, ate) => a.data >= de && a.data <= ate;
   const pagos = (de, ate) => S.ags.filter(a => entre(a, de, ate) && a.status === 'concluido' && a.pago);
   const multas = (de, ate) => S.ags.filter(a => entre(a, de, ate) && a.status === 'falta' && a.multaPaga).reduce((s, a) => s + (+a.multa || 0), 0);
+  const sinais = (de, ate) => S.ags.filter(a => entre(a, de, ate)).reduce((s, a) => s + sinFicou(a), 0);
   const soma = l => l.reduce((s, a) => s + val(a), 0);
   const ini = m + '-01', iniA = mAnt + '-01', fimA = `${mAnt}-${pad(fimAnt)}`;
   const pg = pagos(ini, t), pgA = pagos(iniA, fimA);
-  const rec = soma(pg) + multas(ini, t), recAnt = soma(pgA) + multas(iniA, fimA);
+  const rec = soma(pg) + multas(ini, t) + sinais(ini, t), recAnt = soma(pgA) + multas(iniA, fimA) + sinais(iniA, fimA);
   const ticket = pg.length ? soma(pg) / pg.length : 0, ticketAnt = pgA.length ? soma(pgA) / pgA.length : 0;
   // previsão: marcados de agora até o fim do mês
   const ultimoDia = new Date(y, mo, 0).getDate(), fimMes = `${m}-${pad(ultimoDia)}`, agora = nowMin();
@@ -791,7 +804,7 @@ function dash() {
   aberto *= Math.max(1, S.equipe.length);
   const ocupados = S.ags.filter(a => entre(a, ini, t) && a.status !== 'cancelado').reduce((s, a) => s + durDe(a), 0);
   const ocup = aberto ? Math.round(ocupados / aberto * 100) : 0;
-  const perdido = S.ags.filter(a => entre(a, ini, t) && a.status === 'falta').reduce((s, a) => s + val(a) - (a.multaPaga ? +a.multa || 0 : 0), 0);
+  const perdido = S.ags.filter(a => entre(a, ini, t) && a.status === 'falta').reduce((s, a) => s + Math.max(0, val(a) - (a.multaPaga ? +a.multa || 0 : 0) - sinFicou(a)), 0);
   // primeira visita de cada cliente
   const concl = S.ags.filter(a => a.status === 'concluido').sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   const primeira = {}; for (const a of concl) primeira[a.cli] ||= a.data;
@@ -826,14 +839,24 @@ function rowAg(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro);
   return `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data) + '<br>' + a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)} · ${esc(p?.nome)}${a.origem === 'link' ? ' · pelo link' : ''}</small></div>${chipLemb(a)}${btnLemb(a)}</div>`;
 }
+const txtSinal = a => !a.sinal ? '' : sinPend(a) ? ` · sinal de ${brl(a.sinal)}${a.sinAv ? ' para conferir' : a.sinAte ? ` até ${ateTxt(a.sinAte)}` : ''}` : a.sinDev ? ` · sinal de ${brl(a.sinal)} devolvido` : sinFicou(a) ? ` · sinal de ${brl(a.sinal)} ficou com você` : sinRec(a) && !a.pago ? ` · sinal de ${brl(a.sinal)} pago` : '';
 function agCard(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv);
-  if (!gestor()) return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span class="chip ${a.status}">${ST[a.status]}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome)} · ${durDe(a)} min${a.origem === 'link' ? ' · pelo link' : ''}</div>${a.status === 'marcado' ? `<div class="acts"><button class="btn s" data-act="marcar" data-id="${a.id}:concluido">Concluir</button><button class="btn s" data-act="marcar" data-id="${a.id}:falta">Faltou</button></div>` : a.desfaz ? `<div class="acts"><button class="btn s" data-act="marcar" data-id="${a.id}:marcado">Desfazer</button></div>` : ''}</div>`;
-  const act = a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>${btnLemb(a)}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
+  const mudaSin = (gestor() ? sinRec(a) && a.status === 'marcado' : a.sinEdita) ? `<button class="btn s" data-act="sinal" data-id="${a.id}">Mudar sinal</button>` : '', mudaHora = a.horaEdita ? `<button class="btn s" data-act="hora" data-id="${a.id}">Mudar horário</button>` : '';
+  if (!gestor()) return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span class="chip ${a.status}">${ST[a.status]}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome)} · ${durDe(a)} min${a.origem === 'link' ? ' · pelo link' : ''}${a.sinal && a.status !== 'cancelado' ? ` · sinal ${brl(a.sinal)} ${{ recebido: 'pago', devolvido: 'devolvido', avisado: 'em conferência' }[a.sinSit] || 'ainda não pago'}` : ''}</div>${a.status === 'marcado' ? `<div class="acts"><button class="btn s" data-act="marcar" data-id="${a.id}:concluido">Concluir</button><button class="btn s" data-act="marcar" data-id="${a.id}:falta">Faltou</button>${mudaHora}${mudaSin}</div>` : a.desfaz ? `<div class="acts"><button class="btn s" data-act="marcar" data-id="${a.id}:marcado">Desfazer</button>${mudaHora}${mudaSin}</div>` : mudaHora || mudaSin ? `<div class="acts">${mudaHora}${mudaSin}</div>` : ''}</div>`;
+  const act = sinPend(a) ? `<button class="btn s p" data-act="sinal" data-id="${a.id}">Conferir sinal</button>${temTel(a) ? `<button class="btn s" data-act="cobrasinal" data-id="${a.id}">Pedir o sinal</button>` : ''}${a.data <= today() ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
+    : sinVenceu(a) ? `<button class="btn s" data-act="sinal" data-id="${a.id}">Recebi o sinal</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`
+    : a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>${btnLemb(a)}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button>${mudaSin}<button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
     : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : aberta(a) ? `<button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : a.status === 'concluido' ? `<button class="btn s" data-act="comanda" data-id="${a.id}">Ver comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
-  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} ${aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')}${a.itens?.length ? ` + ${a.itens.length} ite${a.itens.length > 1 ? 'ns' : 'm'}` : ''} · ${s?.dur || 0} min · ${brl(val(a))}${aberta(a) && pagoV(a) ? ` · falta ${brl(saldo(a))}` : ''}${a.origem === 'link' ? ' · pelo link' : a.origem === 'balcao' ? ' · sem horário marcado' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
+  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} ${sinPend(a) ? `<span class="chip marcado">${a.sinAv ? 'Disse que pagou' : 'Aguardando sinal'}</span>` : sinVenceu(a) ? '<span class="chip cancelado">Sinal não pago</span>' : aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')}${a.itens?.length ? ` + ${a.itens.length} ite${a.itens.length > 1 ? 'ns' : 'm'}` : ''} · ${s?.dur || 0} min · ${brl(val(a))}${aberta(a) && pagoV(a) ? ` · falta ${brl(saldo(a))}` : ''}${txtSinal(a)}${a.horaPor && a.status !== 'cancelado' && a.horaPor !== (byId('equipe', S.meuPro)?.nome || 'Administrador') ? ` · horário mudado por ${esc(a.horaPor.split(' ')[0])}` : ''}${a.origem === 'link' ? ' · pelo link' : a.origem === 'balcao' ? ' · sem horário marcado' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
 }
-document.addEventListener('toggle', e => { if (e.target.matches?.('details.abertas')) ui.abertas = e.target.open; }, true);
+document.addEventListener('toggle', e => { if (e.target.matches?.('details.abertas')) ui[e.target.dataset.k || 'abertas'] = e.target.open; }, true);
+// horários guardados que ainda dependem do sinal; quem avisou que pagou vem primeiro
+function boxSinais() {
+  const l = S.ags.filter(sinPend).sort((a, b) => (!a.sinAv - !b.sinAv) || (a.data + a.hora).localeCompare(b.data + b.hora)), av = l.filter(a => a.sinAv).length;
+  if (!l.length) return '';
+  return `<details class="box abertas" data-k="sinais"${ui.sinais ?? !!av ? ' open' : ''}><summary><span class="ab-t"><b>${l.length === 1 ? '1 horário aguardando sinal' : l.length + ' horários aguardando sinal'}</b>${av ? `<span class="mut">${av === 1 ? '1 pessoa disse que pagou' : av + ' pessoas disseram que pagaram'}</span>` : ''}</span><span class="ab-ver">Ver</span></summary>${l.slice(0, 8).map(a => `<div class="row"><span class="t">${a.data === today() ? a.hora : dBR(a.data)}</span><div class="g"><b>${esc(byId('clientes', a.cli)?.nome)}</b><small>${esc(byId('servicos', a.srv)?.nome || '')} · ${a.sinAv ? 'disse que pagou, confira no banco' : a.sinAte ? `guardado até ${ateTxt(a.sinAte)}` : 'sem prazo'}</small></div><b style="white-space:nowrap">${brl(a.sinal)}</b><button class="btn s" data-act="sinal" data-id="${a.id}" aria-label="Conferir sinal de ${esc(byId('clientes', a.cli)?.nome || 'cliente')}">Conferir</button></div>`).join('')}${l.length > 8 ? `<p class="mut nota">E mais ${l.length - 8}. Aparecem todos na agenda de cada dia.</p>` : ''}</details>`;
+}
 function boxAbertas() {
   const l = S.ags.filter(aberta).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   if (!l.length) return '';
@@ -843,17 +866,23 @@ function boxAbertas() {
 function caixaDo(d) {
   const formas = {}, conta = a => (a.pags || []).forEach(x => { if (x.em && local(x.em).data === d) formas[x.forma] = (formas[x.forma] || 0) + (+x.valor || 0); });
   S.ags.forEach(conta);
+  // sinal entra no dia em que foi confirmado e sai no dia em que foi devolvido
+  let sinais = 0, devolvidos = 0;
+  S.ags.filter(a => +a.sinal > 0 && a.sinEm).forEach(a => {
+    if (local(a.sinEm).data === d) { sinais += a.sinal; formas[a.sinForma] = (formas[a.sinForma] || 0) + a.sinal; }
+    if (a.sinDev && local(a.sinDev).data === d) { devolvidos += a.sinal; formas[a.sinForma] = (formas[a.sinForma] || 0) - a.sinal; }
+  });
   const fechadas = S.ags.filter(a => a.pago && a.pagoEm && local(a.pagoEm).data === d);
-  const semForma = S.ags.filter(a => a.pago && !a.pags?.length && a.data === d).reduce((t, a) => t + val(a), 0);
+  const semForma = S.ags.filter(a => a.pago && !a.pags?.length && !sinRec(a) && a.data === d).reduce((t, a) => t + val(a), 0);
   const gorj = fechadas.reduce((t, a) => t + (+a.gorj || 0), 0), total = Object.values(formas).reduce((t, v) => t + v, 0) + semForma;
   const abertas = S.ags.filter(a => aberta(a) && a.data === d);
-  return { formas, semForma, gorj, total, fechadas: fechadas.length, abertas };
+  return { formas, semForma, gorj, total, sinais, devolvidos, fechadas: fechadas.length, abertas };
 }
 function boxCaixa() {
   const d = ui.caixa || today(), c = caixaDo(d), ks = Object.keys(FORMAS).filter(k => c.formas[k]);
   return `<div class="box"><h3>Caixa do dia <input type="date" id="caixadia" value="${d}" aria-label="Dia do caixa" style="max-width:180px"></h3>
-  ${c.total ? `<div class="bars">${ks.map(k => `<div class="br"><span>${FORMAS[k]}</span><div><i style="width:${c.formas[k] / c.total * 100}%"></i></div><b>${brl(c.formas[k])}</b></div>`).join('')}${c.semForma ? `<div class="br"><span>Sem forma registrada</span><div><i style="width:${c.semForma / c.total * 100}%"></i></div><b>${brl(c.semForma)}</b></div>` : ''}</div>
-  <dl class="dl" style="margin-top:12px"><dt>Total recebido</dt><dd><b>${brl(c.total)}</b></dd>${c.gorj ? `<dt>Gorjetas (repassar à equipe)</dt><dd>${brl(c.gorj)}</dd>` : ''}<dt>Comandas fechadas</dt><dd>${c.fechadas}</dd></dl>` : '<p class="mut" style="margin:0">Nenhum pagamento recebido neste dia.</p>'}
+  ${c.total || c.sinais || c.devolvidos ? `<div class="bars">${ks.map(k => `<div class="br"><span>${FORMAS[k]}</span><div><i style="width:${c.total > 0 ? Math.min(100, Math.max(0, c.formas[k] / c.total * 100)) : 0}%"></i></div><b>${brl(c.formas[k])}</b></div>`).join('')}${c.semForma ? `<div class="br"><span>Sem forma registrada</span><div><i style="width:${c.semForma / c.total * 100}%"></i></div><b>${brl(c.semForma)}</b></div>` : ''}</div>
+  <dl class="dl" style="margin-top:12px"><dt>Total recebido</dt><dd><b>${brl(c.total)}</b></dd>${c.gorj ? `<dt>Gorjetas (repassar à equipe)</dt><dd>${brl(c.gorj)}</dd>` : ''}${c.sinais ? `<dt>Dentro disso, sinais</dt><dd>${brl(c.sinais)}</dd>` : ''}${c.devolvidos ? `<dt>Sinais devolvidos</dt><dd>− ${brl(c.devolvidos)}</dd>` : ''}<dt>Comandas fechadas</dt><dd>${c.fechadas}</dd></dl>` : '<p class="mut" style="margin:0">Nenhum pagamento recebido neste dia.</p>'}
   ${c.abertas.length ? `<p class="mut nota">${c.abertas.length} comanda${c.abertas.length > 1 ? 's' : ''} deste dia ainda em aberto: ${brl(c.abertas.reduce((t, a) => t + saldo(a), 0))}.</p>` : ''}
   <p class="mut nota">Confira com a gaveta e a maquininha no fim do dia. Pagamentos em partes entram no dia em que foram recebidos.</p></div>`;
 }
@@ -868,7 +897,7 @@ function vAgenda() {
     const ini = addD(d, -dt.getDay());
     body = `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addD(ini, i), as = S.ags.filter(a => a.data === x && a.status !== 'cancelado').sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="d ${x === today() ? 'hoje' : ''}" data-act="verdia" data-id="${x}"><b>${DOW[i]} ${dBR(x)}</b>${as.map(a => `<div class="e" style="${a.status === 'falta' ? 'border-left-color:var(--red)' : ''}">${a.hora} ${esc(byId('clientes', a.cli)?.nome.split(' ')[0])}</div>`).join('') || '<span class="mut" style="font-size:12px">Livre</span>'}</div>`; }).join('')}</div>`;
   }
-  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body + (gestor() ? boxAbertas() : '');
+  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body + (gestor() ? boxSinais() + boxAbertas() : '');
 }
 const abasLemb = () => { const n = horaDeVoltar().filter(x => !x.avisado).length; return `<div class="seg2 abas" role="tablist"><button role="tab" aria-selected="${ui.lembAba !== 'voltar'}" class="${ui.lembAba !== 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="horarios">Horários marcados</button><button role="tab" aria-selected="${ui.lembAba === 'voltar'}" class="${ui.lembAba === 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="voltar">Hora de voltar${n ? ` <span class="n">${n}</span>` : ''}</button></div>`; };
 function vLembretes() {
@@ -920,7 +949,7 @@ function vEquipe() {
   const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
   const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" aria-pressed="${dia}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" aria-pressed="${!dia}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
   return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada funcionário ver a própria agenda no celular. Ele não vê valores, comissão nem o financeiro.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
-  <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços mais as gorjetas. Abra um profissional para ver o dia a dia dele no mês.</p>`;
+  <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços. Abra um profissional para ver o dia a dia dele no mês.</p>`;
 }
 function vFin() {
   const m = ui.mes, f = fin(m), [y, mo] = m.split('-').map(Number), nd = new Date(y, mo, 0).getDate();
@@ -929,7 +958,7 @@ function vFin() {
   const porS = S.servicos.map(s => ({ s, v: f.ags.filter(a => a.srv === s.id && a.status === 'concluido' && a.pago).reduce((t, a) => t + val(a), 0) })).sort((a, b) => b.v - a.v); const ms = Math.max(1, ...porS.map(x => x.v));
   const pct = Math.min(100, Math.round(f.rec / (S.meta || 1) * 100));
   return head('Financeiro', `<div class="ctl"><input type="month" id="mes" value="${m}" aria-label="Mês"><button class="btn p" data-act="desp">Nova despesa</button></div>`) +
-    `<div class="kpis"><div class="kpi"><span>Receitas</span><b>${brl(f.rec)}</b><small>${f.mul ? `inclui ${brl(f.mul)} de multas` : 'atendimentos pagos'}</small></div><div class="kpi"><span>Despesas</span><b>${brl(f.dt)}</b><small>fixas e variáveis</small></div><div class="kpi"><span>Comissões</span><b>${brl(f.ct)}</b><small>da equipe</small></div><div class="kpi"><span>Lucro</span><b style="color:${f.lucro < 0 ? 'var(--red)' : 'inherit'}">${brl(f.lucro)}</b><small>${f.rec ? Math.round(f.lucro / f.rec * 100) : 0}% de margem</small></div></div>
+    `<div class="kpis"><div class="kpi"><span>Receitas</span><b>${brl(f.rec)}</b><small>${f.mul || f.sin ? `inclui ${[f.mul && `${brl(f.mul)} de multas`, f.sin && `${brl(f.sin)} de sinais de quem não veio`].filter(Boolean).join(' e ')}` : 'atendimentos pagos'}</small></div><div class="kpi"><span>Despesas</span><b>${brl(f.dt)}</b><small>fixas e variáveis</small></div><div class="kpi"><span>Comissões</span><b>${brl(f.ct)}</b><small>da equipe</small></div><div class="kpi"><span>Lucro</span><b style="color:${f.lucro < 0 ? 'var(--red)' : 'inherit'}">${brl(f.lucro)}</b><small>${f.rec ? Math.round(f.lucro / f.rec * 100) : 0}% de margem</small></div></div>
   ${boxCaixa()}
   <div class="box"><h3>Meta do mês <button class="btn s" data-act="meta">Alterar meta</button></h3><div style="display:flex;justify-content:space-between;font-size:14px"><span>${brl(f.rec)} de ${brl(S.meta)}</span><b>${pct}%</b></div><div class="meter" style="height:12px"><i style="width:${pct}%"></i></div></div>
   <div class="cols"><div class="box"><h3>Faturamento por dia</h3><div class="colch">${porD.map((v, i) => `<i class="${i === best && v > 0 ? 'hi' : ''}" style="height:${v / mx * 100}%" title="Dia ${i + 1}: ${brl(v)}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:13px" class="mut"><span>1</span><span>${porD[best] > 0 ? `Melhor dia: ${best + 1}, ${brl(porD[best])}` : ''}</span><span>${nd}</span></div></div>
@@ -944,6 +973,16 @@ function boxFid() {
   <label>Quais serviços valem selo</label><p class="mut" style="font-size:13px;margin:0 0 6px">Nenhum marcado = todos valem.</p><div class="chks">${S.servicos.map(sv => `<label class="chk"><input type="checkbox" name="srv_${sv.id}" ${f.srvs.includes(sv.id) ? 'checked' : ''}> <span>${esc(sv.nome)}</span></label>`).join('')}</div>
   <label for="fi-desde">Contar atendimentos a partir de</label><input id="fi-desde" name="desde" type="date" value="${f.desde || today()}" style="max-width:220px"><p class="mut" style="font-size:13px;margin:4px 0 0">Use uma data antiga se quiser que os atendimentos que já aconteceram também contem.</p>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar cartão</button></div></form></div>`;
+}
+const PRAZOS_SINAL = [[60, '1 hora'], [120, '2 horas'], [240, '4 horas'], [480, '8 horas'], [720, '12 horas'], [1440, '24 horas']], DEVOLVE = [[12, '12 horas antes'], [24, '24 horas antes'], [48, '48 horas antes'], [0, 'Não devolvo']];
+function boxSinal() {
+  const x = S.biz.sinal, op = (l, v, u) => (l.some(([k]) => k === v) ? l : [...l, [v, u]]).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
+  return `<div class="box" id="aj-sinal"><h3 tabindex="-1">Sinal para marcar</h3><p class="mut" style="margin-top:0">O ${seg().cli.toLowerCase()} escolhe o horário e paga uma parte por Pix, direto na sua conta. Você confere no banco e toca em "Sinal recebido". Sem pagar no prazo, o horário volta a ficar livre.</p>
+  <form data-form="sinalcfg"><label class="chk"><input type="checkbox" name="ativo" ${x.ativo ? 'checked' : ''}> <span>Pedir sinal para marcar</span></label>
+  <div class="grid2"><div><label for="si-pct">Quanto pedir (% do valor)</label><input id="si-pct" name="pct" type="number" min="1" max="100" required inputmode="numeric" value="${x.pct}"></div><div><label for="si-pix">Sua chave Pix</label><input id="si-pix" name="pix" maxlength="140" autocomplete="off" value="${esc(x.pix)}" aria-describedby="si-pd"></div>
+  <div><label for="si-prazo">Prazo para pagar</label><select id="si-prazo" name="prazo">${op(PRAZOS_SINAL, x.prazo, durTxt(x.prazo))}</select></div><div><label for="si-dev">Devolver se a pessoa cancelar até</label><select id="si-dev" name="devolve">${op(DEVOLVE, x.devolve, x.devolve + ' horas antes')}</select></div></div>
+  <p class="mut" id="si-pd" style="font-size:13px;margin:8px 0 0">Quem marcar um horário vê a sua chave. Se ela for o seu CPF, prefira criar uma chave aleatória no app do banco.${digits(S.biz.whats).length < 10 ? ' Cadastre também o WhatsApp do negócio, em Dados do negócio, para receber os comprovantes.' : ''}</p>
+  <div class="acts" style="margin-top:14px"><button class="btn p">Salvar sinal</button></div></form></div>`;
 }
 function boxAuto() {
   const a = S.auto; if (!a) return '';
@@ -963,15 +1002,15 @@ function boxModelos() {
 const boxExcluir = () => `<div class="box" id="aj-excluir"><h3 tabindex="-1">Excluir conta</h3><p class="mut" style="margin-top:0">${dono() ? 'Apaga para sempre o seu login, o negócio e todos os dados dele.' : 'Apaga para sempre o seu login. Os atendimentos que você fez continuam com o negócio.'}</p><div class="acts"><button class="btn perigo" data-act="excluirconta">Excluir conta</button></div></div>`;
 function vAjustes() {
   const b = S.biz;
-  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê a sua agenda e marca o que foi concluído. O restante fica com o administrador.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
-  const atalhos = [['aj-dados', 'Negócio'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ...(S.auto ? [['aj-auto', 'Automático']] : []), ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
+  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê a sua agenda, marca o que foi concluído e pode mudar o horário e o valor do sinal dos seus atendimentos. O restante fica com o administrador.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
+  const atalhos = [['aj-dados', 'Negócio'], ['aj-sinal', 'Sinal'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ...(S.auto ? [['aj-auto', 'Automático']] : []), ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
   return head('Ajustes') + `<nav class="atalhos" aria-label="Seções de Ajustes">${atalhos.map(([id, t]) => `<button type="button" class="btn s" data-act="irpara" data-id="${id}">${t}</button>`).join('')}</nav><div class="box" id="aj-dados"><h3 tabindex="-1">Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
   <form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
   <label for="b-agpor">Na página de agendamento, o cliente escolhe primeiro</label><select id="b-agpor" name="agpor"><option value="servico" ${b.agendarPor !== 'profissional' ? 'selected' : ''}>O serviço (depois com quem)</option><option value="profissional" ${b.agendarPor === 'profissional' ? 'selected' : ''}>O profissional (depois os serviços e preços dele)</option></select>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
-  ${boxFid()}${boxModelos()}${boxAuto()}
+  ${boxSinal()}${boxFid()}${boxModelos()}${boxAuto()}
   <div class="box" id="aj-link"><h3 tabindex="-1">Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
   ${dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
   <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
@@ -1022,7 +1061,7 @@ function renderPub() {
   if (P.ok) {
     el.innerHTML = headH + `<h2>Horário confirmado</h2><p style="font-size:18px">${esc(P.ok.servico)} com ${esc(P.ok.profissional)}<br><b>${DOW[parse(P.ok.data).getDay()]}, ${dBR(P.ok.data)} às ${P.ok.hora}</b>${P.ok.valor != null ? `<br><span class="mut" style="font-size:16px">Valor: ${precoTxt(P.ok.valor)}</span>` : ''}</p>${digits(P.neg.whatsapp).length >= 10 ? `<a class="btn p" style="width:100%;margin-bottom:10px" target="_blank" rel="noopener" href="${wa(P.neg.whatsapp, `Olá! Acabei de agendar ${P.ok.servico} com ${P.ok.profissional} para ${DOW[parse(P.ok.data).getDay()].toLowerCase()}, ${dBR(P.ok.data)} às ${P.ok.hora}. Meu nome é ${P.ok.nome}.`)}">Confirmar pelo WhatsApp</a>` : ''}<p class="mut">Guarde esta mensagem. Se precisar remarcar, fale com o estabelecimento.</p><button class="btn" data-act="pubnovo">Agendar outro horário</button>`; return;
   }
-  const fx = P.fixo ? proPub(P.pro) : null;
+  const fx = P.fixo ? proPub(P.pro) : null, sn = P.neg.sinal;
   // "profissional primeiro": o cliente escolhe com quem e vê só os serviços e preços dessa pessoa
   const proPrim = !fx && P.neg.agendar_por === 'profissional' && P.pros.length > 1;
   const sel = P.pro !== 'any' ? proPub(P.pro) : null;
@@ -1037,6 +1076,9 @@ function renderPub() {
     : s && !fx ? tit('Com quem?') + `<div class="opts">${aptos.length > 1 ? optQualquer : ''}${aptos.map(p => optPro(p, true)).join('')}</div>` : '';
   const fs = s ? faixaPub(s) : null;
   const resumo = !s ? '' : sel ? `<p class="mut">${esc(s.nome)} com ${esc(sel.nome)}: <b>${precoTxt(ppub(sel, s).preco)}</b> · ${durTxt(ppub(sel, s).dur)}</p>` : fs.pa !== fs.pb ? `<p class="mut">O valor depende de quem atender: de ${brl(fs.pa)} a ${brl(fs.pb)}.</p>` : '';
+  // o cliente sabe do sinal antes de marcar
+  const pcts = !sn || !s ? null : sel ? [ppub(sel, s).preco] : [fs.pa, fs.pb], temSin = !!pcts && pcts[1 % pcts.length] > 0;
+  const avisoSin = !temSin ? '' : `<div class="sn-av"><b>${pcts.length > 1 && pcts[0] !== pcts[1] ? `Sinal de ${sn.pct}% do valor` : `Sinal de ${brl(r2(pcts[0] * sn.pct / 100))}`} por Pix</b><p>O horário fica guardado por ${durTxt(sn.prazo_min)} e é confirmado depois do pagamento. O restante você paga no atendimento. ${regraSin(sn.devolve_h)}</p></div>`;
   const diasPro = P.pro !== 'any' ? (proPub(P.pro)?.dias || P.neg.dias_atendimento) : [...new Set(aptos.flatMap(x => x.dias || P.neg.dias_atendimento))];
   const dias = Array.from({ length: 28 }, (_, i) => addD(today(), i)).filter(d => diasPro.includes(parse(d).getDay())).slice(0, 14);
   const cartaoPro = x => `<div class="pcard">${avPub(x, 'g')}<div><b>${esc(x.nome)}</b>${x.apresentacao ? `<small>${esc(x.apresentacao)}</small>` : ''}</div></div>`;
@@ -1045,11 +1087,44 @@ function renderPub() {
   ${proPrim ? blocoPro() + (P.proOk ? blocoSrv() : '') : blocoSrv() + blocoPro()}
   ${s ? `${tit('Escolha o dia')}${dias.length ? `<div class="days">${dias.map(d => `<button class="opt ${P.data === d ? 'on' : ''}" data-act="pdata" data-id="${d}"><small>${DOW[parse(d).getDay()]}</small><b>${dBR(d)}</b></button>`).join('')}</div>` : '<p class="mut">Nenhum dia disponível nas próximas semanas.</p>'}` : ''}
   ${s && P.data ? `${tit('Horários livres')}${P.carregandoSlots ? '<p class="mut">Buscando horários…</p>' : P.slots.length ? `<div class="slots">${P.slots.map(h => `<button class="opt ${P.hora === h ? 'on' : ''}" data-act="phora" data-id="${h}">${h}</button>`).join('')}</div>` : '<p class="mut">Sem horários livres neste dia. Escolha outro.</p>'}` : ''}
-  ${P.hora ? `${tit('Seus dados')}${resumo}<form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div>
+  ${P.hora ? `${tit('Seus dados')}${resumo}${avisoSin}<form data-form="pub"><div class="grid2"><div><label for="p-nome">Nome</label><input id="p-nome" name="nome" required autocomplete="name"></div><div><label for="p-tel">WhatsApp</label><input id="p-tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="11 99999-0000"></div></div>
   <label class="chk" style="margin-top:14px"><input type="checkbox" name="aceite"> <span>Quero receber pelo WhatsApp avisos de retorno e promoções de ${esc(P.neg.nome)}. Posso cancelar quando quiser respondendo SAIR.</span></label>
   ${P.neg.lembrete_auto ? `<label class="chk" style="margin-top:10px"><input type="checkbox" name="lembrete"> <span>Quero receber pelo WhatsApp um lembrete na véspera dos meus horários, enviado pelo Agendaí em nome de ${esc(P.neg.nome)}. Posso parar respondendo SAIR.</span></label>` : ''}
-  <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima. <a href="privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">Confirmar ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
+  <p class="mut lgpd">Seu nome e WhatsApp são usados por ${esc(P.neg.nome)} para este agendamento e para lembrar você do horário, como prevê a Lei Geral de Proteção de Dados (LGPD). Avisos de retorno e promoções só chegam se você marcar a caixinha acima. <a href="privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p><div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${temSin ? 'Guardar' : 'Confirmar'} ${esc(s.nome)} em ${dBR(P.data)} às ${P.hora}</button></div></form>` : ''}`;
 }
+
+/* ================= sinal do cliente (sem login): ?sinal=<id do agendamento> ================= */
+const SN = { id: new URLSearchParams(location.search).get('sinal'), d: null, erro: null };
+const regraSin = h => h ? `Se você cancelar até ${h} horas antes, o sinal é devolvido.` : 'Se você cancelar ou faltar, o sinal não é devolvido.';
+async function sinalIniciar() {
+  const { data, error } = await db.rpc('sinal_publico', { p_id: SN.id });
+  if (error || !data) { if (!SN.d) SN.erro = 'Não encontramos este horário. Fale com o estabelecimento.'; }
+  else { SN.erro = null; SN.d = data; document.title = `Seu horário · ${data.negocio.nome}`; }
+  renderSinal();
+}
+function renderSinal() {
+  const el = $('#pub');
+  if (SN.erro) { el.innerHTML = `<div class="ph"><h1>Seu horário</h1></div><p style="margin-top:20px">${esc(SN.erro)}</p>`; return; }
+  if (!SN.d) { el.innerHTML = '<div class="loading">Carregando…</div>'; return; }
+  const k = SN.d, n = k.negocio, [dia, hora] = k.quando.split(' '), zap = digits(n.whatsapp).length >= 10, ate = k.ate ? k.ate.split(' ') : null;
+  const falar = t => zap ? `<a class="btn" target="_blank" rel="noopener" href="${wa(n.whatsapp, t)}">Falar no WhatsApp</a>` : '', eu = `Olá! Sou ${k.cliente}. É sobre ${k.servico}, ${diaTxt(dia)} às ${hora}.`;
+  const novo = `<a class="btn p" href="?agendar=${encodeURIComponent(n.slug)}">Escolher outro horário</a>`;
+  const T = {
+    aguardando: ['Falta pagar o sinal', `<div class="sn-card"><span>Sinal</span><strong>${brl(k.sinal)}</strong>${ate ? `<p>Pague até <b>${quando(ate[0])} às ${ate[1]}</b>. Depois disso o horário volta a ficar livre.</p>` : ''}
+      <span id="sn-l">Chave Pix</span><div class="sn-pix"><code aria-labelledby="sn-l">${esc(k.pix)}</code><button class="btn s" data-act="copiapix">Copiar chave</button></div></div>
+      <p>${+k.valor - k.sinal > 0 ? `O restante, ${brl(k.valor - k.sinal)}, você paga no atendimento. ` : ''}${regraSin(k.devolve_h)}</p>
+      <button class="btn p sn-ok" data-act="sinalpago">${zap ? 'Já paguei, enviar comprovante' : 'Já paguei'}</button><p class="mut">Toque só depois de fazer o Pix.${zap ? ' O WhatsApp abre para você anexar o comprovante.' : ''} Esta página fica salva neste endereço.</p>`],
+    avisado: ['Pagamento em conferência', `<p>${esc(n.nome)} vai conferir o Pix de <b>${brl(k.sinal)}</b> e confirmar. Seu horário continua guardado.</p><div class="acts">${zap ? `<a class="btn" target="_blank" rel="noopener" href="${wa(n.whatsapp, msgComprovante(k))}">Enviar comprovante de novo</a>` : ''}</div>`],
+    confirmado: ['Horário confirmado', `${k.sinal > 0 ? `<p>Sinal de <b>${brl(k.sinal)}</b> recebido.${+k.valor - k.sinal > 0 ? ` Falta pagar ${brl(k.valor - k.sinal)} no atendimento.` : ''}</p><p class="mut">${regraSin(k.devolve_h)}</p>` : ''}<div class="acts">${falar(eu)}</div>`],
+    vencido: ['O prazo do sinal venceu', `<p>O horário voltou a ficar livre. Se você já pagou, fale com ${esc(n.nome)}.</p><div class="acts">${novo}${falar(eu + ' Eu já paguei o sinal.')}</div>`],
+    cancelado: ['Horário cancelado', `<div class="acts">${novo}${falar(eu)}</div>`],
+    passou: ['Este horário já passou', `<div class="acts">${novo}${falar(eu)}</div>`]
+  }[k.situacao];
+  el.innerHTML = `<div class="ph">${n.logo ? `<img class="ph-logo" src="${esc(n.logo)}" alt="">` : ''}<h1>${esc(n.nome)}</h1><p>Olá, ${esc(k.cliente)}!</p></div><div class="sn" aria-live="polite"><h2>${T[0]}</h2><p class="sn-q">${esc(k.servico)} com ${esc(k.profissional)}<br><b>${diaTxt(dia)} às ${hora}</b></p>${T[1]}</div>`;
+}
+const msgComprovante = k => { const [d, h] = k.quando.split(' '); return `Olá! Sou ${k.cliente}. Paguei o sinal de ${brl(k.sinal)} para ${k.servico}, ${diaTxt(d)} às ${h}. Segue o comprovante:`; };
+// quem foi ao app do banco e voltou vê a situação atual
+document.addEventListener('visibilitychange', () => { if (SN.id && SN.d && !document.hidden) sinalIniciar(); });
 
 /* ================= cartão fidelidade do cliente (sem login) ================= */
 const K = { token: new URLSearchParams(location.search).get('cartao'), d: null, erro: null };
@@ -1120,15 +1195,19 @@ const foot = (del, rotulo = 'Excluir') => `<div class="acts">${del ? `<button ty
 function mAg(id) {
   const a = id ? byId('ags', id) : null, d = a || { data: ui.dia < today() ? today() : ui.dia, pro: S.equipe[0]?.id, srv: S.servicos[0]?.id, cli: '' };
   if (!S.servicos.length || !S.equipe.length) { toast('Cadastre pelo menos um serviço e um profissional'); return; }
+  const pedeSin = a ? sinPend(a) || (S.biz.sinal.ativo && !a.sinEm) : S.biz.sinal.ativo;
   modal(`<h2>${a ? 'Reagendar' : 'Novo agendamento'}</h2><form data-form="ag" data-id="${a?.id || ''}">
   <label for="a-cli">${seg().cli}</label><select id="a-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()}</option>${S.clientes.map(c => `<option value="${c.id}" ${c.id === d.cli ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
   <div id="a-novo" ${d.cli ? 'hidden' : ''} class="grid2"><div><label for="a-nn">Nome</label><input id="a-nn" name="nn"></div><div><label for="a-nt">WhatsApp</label><input id="a-nt" name="nt" inputmode="tel"></div></div>
   <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
-  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div></div><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
-  poeValor(a ? base(a) : null); fillHoras(a?.hora, a?.id);
+  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div>${pedeSin ? `<div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div>` : ''}</div>${pedeSin ? `<p class="mut" id="a-sinfo" style="font-size:13px;margin:8px 0 0">O horário fica guardado por ${durTxt(S.biz.sinal.prazo)} esperando o sinal. Para confirmar sem sinal, deixe o campo vazio.</p>` : ''}<p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
+  poeValor(a ? base(a) : null); if (a && pedeSin) $('#a-sinal').value = a.sinal ? a.sinal.toFixed(2) : ''; if (a) $('#mbox form').dataset.sinfixo = '1';
+  fillHoras(a?.hora, a?.id);
 }
 // valor do agendamento: começa no preço de quem atende e o administrador pode combinar outro
-function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); }
+function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); poeSinal(); }
+// o sinal acompanha o valor até alguém digitar outro
+function poeSinal() { const f = $('#mbox form'), c = f?.elements.sinal; if (!c || f.dataset.sinfixo) return; const x = r2((+f.elements.valor.value || 0) * S.biz.sinal.pct / 100); c.value = x ? x.toFixed(2) : ''; }
 function fillHoras(keep, ign) {
   const f = $('#mbox form'); if (!f) return; const l = fazServico(f.pro.value, f.srv.value) ? slots(f.data.value, f.pro.value, durSrv(f.pro.value, f.srv.value), ign) : [];
   const inf = $('#a-info'); if (inf) inf.textContent = fazServico(f.pro.value, f.srv.value) ? `Preço normal com ${byId('equipe', f.pro.value)?.nome.split(' ')[0]}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min. Mudar o valor aqui vale só para este horário.` : '';
@@ -1176,7 +1255,7 @@ function diaADia(id) {
 // ui.cmd guarda a comanda enquanto ela é editada; só vai para o banco ao salvar ou receber
 function cmdIniciar(id) {
   const a = byId('ags', id); if (!a) return null;
-  ui.cmd = { id, valor: base(a), itens: (a.itens || []).map(i => ({ ...i })), desc: +a.desc || 0, gorj: +a.gorj || 0, pags: [{ forma: 'pix', valor: '' }], editouPag: false };
+  ui.cmd = { id, valor: base(a), itens: (a.itens || []).map(i => ({ ...i })), desc: +a.desc || 0, gorj: +a.gorj || 0, sinal: sinRec(a), pags: [{ forma: 'pix', valor: '' }], editouPag: false };
   return ui.cmd;
 }
 const cmdTmp = () => { const c = ui.cmd, a = byId('ags', c.id); return { ...a, valor: c.valor, itens: c.itens, desc: c.desc, gorj: c.gorj }; };
@@ -1186,14 +1265,23 @@ function cmdLer() {
   if (f.elements.cvalor) c.valor = n('cvalor');
   if (f.elements.cdesc) c.desc = n('cdesc');
   if (f.elements.cgorj) c.gorj = n('cgorj');
+  if (f.elements.csinal) c.sinal = n('csinal');
   c.itens.forEach((it, i) => { if (f.elements['q' + i]) it.qtd = Math.max(1, Math.round(+f.elements['q' + i].value || 1)); });
   c.pags = c.pags.map((x, i) => ({ forma: f.elements['pf' + i]?.value || x.forma, valor: f.elements['pv' + i] ? f.elements['pv' + i].value : x.valor }));
 }
 function cmdTotais() {
-  const c = ui.cmd, a = byId('ags', c.id), t = cmdTmp(), total = val(t), pago = pagoV(a), falta = Math.max(0, r2(total + (+c.gorj || 0) - pago));
+  const c = ui.cmd, a = byId('ags', c.id), t = cmdTmp(), total = val(t), sinal = +c.sinal || 0, pago = pagsV(a) + sinal, falta = Math.max(0, r2(total + (+c.gorj || 0) - pago));
   const rec = c.pags.reduce((s, x) => s + (+String(x.valor).replace(',', '.') || 0), 0), din = c.pags.some(x => x.forma === 'dinheiro');
   const troco = rec > falta + 0.004 && din ? r2(rec - falta) : 0;
-  return { total, pago, falta, rec, troco, html: `<dl class="dl"><dt>Subtotal</dt><dd>${brl(bruto(t))}</dd>${c.desc ? `<dt>Desconto</dt><dd>− ${brl(c.desc)}</dd>` : ''}<dt>Total</dt><dd><b>${brl(total)}</b></dd>${c.gorj ? `<dt>Gorjeta</dt><dd>${brl(c.gorj)}</dd>` : ''}${pago ? `<dt>Já pago</dt><dd>${brl(pago)}</dd>` : ''}<dt>${a.pago ? 'Situação' : 'Falta receber'}</dt><dd><b>${a.pago ? 'Comanda fechada' : brl(falta)}</b></dd>${troco ? `<dt>Troco</dt><dd><b>${brl(troco)}</b></dd>` : ''}</dl>` };
+  return { total, pago, falta, rec, troco, html: `<dl class="dl"><dt>Subtotal</dt><dd>${brl(bruto(t))}</dd>${c.desc ? `<dt>Desconto</dt><dd>− ${brl(c.desc)}</dd>` : ''}<dt>Total</dt><dd><b>${brl(total)}</b></dd>${c.gorj ? `<dt>Gorjeta</dt><dd>${brl(c.gorj)}</dd>` : ''}${sinal ? `<dt>Sinal pago</dt><dd>− ${brl(sinal)}</dd>` : ''}${pago - sinal > 0.004 ? `<dt>Já pago</dt><dd>− ${brl(pago - sinal)}</dd>` : ''}<dt>${a.pago ? 'Situação' : 'Falta receber'}</dt><dd><b>${a.pago ? 'Comanda fechada' : brl(falta)}</b></dd>${troco ? `<dt>Troco</dt><dd><b>${brl(troco)}</b></dd>` : ''}</dl>` };
+}
+// muda o dia e a hora: administrador pela comanda, funcionário pela própria agenda; o que foi digitado na comanda não se perde
+function mHorario(id, daComanda) {
+  const a = byId('ags', id); if (!a) return;
+  modal(`<h2>Mudar horário</h2><p class="mut" style="margin-top:-6px">${esc(byId('clientes', a.cli)?.nome || '')} · ${esc(byId('servicos', a.srv)?.nome || '')} com ${esc(byId('equipe', a.pro)?.nome || '')}</p>
+  <form data-form="cmdhora" data-id="${id}"><div class="grid2"><div><label for="h-data">Data</label><input id="h-data" name="data" type="date" required value="${a.data}"></div><div><label for="h-hora">Horário</label><input id="h-hora" name="hora" type="time" required value="${a.hora}"></div></div>
+  <p class="mut" style="font-size:13px;margin:8px 0 0">${gestor() ? 'Muda o dia e a hora do atendimento na agenda. Os pagamentos continuam no dia em que entraram.' : a.status === 'marcado' ? `Combine antes com ${esc(primeiro(byId('clientes', a.cli)) || 'a pessoa')}: o app não avisa sozinho. O administrador vê que você mudou.` : 'Corrige o dia e a hora do atendimento. O administrador vê que você mudou.'}</p>
+  <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="${daComanda ? 'cmdvoltar' : 'close'}" data-id="${id}">Voltar</button><button class="btn p" name="volta" value="${daComanda ? 'comanda' : ''}">Salvar horário</button></div></form>`);
 }
 function mComanda(id, manter) {
   const c = manter && ui.cmd?.id === id ? ui.cmd : cmdIniciar(id); if (!c) return;
@@ -1203,26 +1291,27 @@ function mComanda(id, manter) {
   const tipoIt = { servico: 'Serviço', produto: 'Produto', outro: 'Avulso' };
   const linhas = c.itens.map((it, i) => `<div class="row"><div class="g"><b>${esc(it.nome)}</b><small>${tipoIt[it.tipo] || 'Avulso'} · ${brl(it.valor)} cada</small></div>${fechada ? `<span>${it.qtd || 1}×</span>` : `<input name="q${i}" type="number" min="1" step="1" value="${it.qtd || 1}" aria-label="Quantidade de ${esc(it.nome)}" style="width:70px">`}<b style="white-space:nowrap">${brl((+it.valor || 0) * (it.qtd || 1))}</b>${fechada ? '' : `<button type="button" class="btn s" data-act="cmddel" data-id="${i}" aria-label="Tirar ${esc(it.nome)}">Tirar</button>`}</div>`).join('');
   const opcoes = `<optgroup label="Serviços">${S.servicos.map(x => `<option value="s:${x.id}">${esc(x.nome)} · ${brl(precoDe(a.pro, x.id))}</option>`).join('')}</optgroup>${S.produtos.length ? `<optgroup label="Produtos">${S.produtos.map(x => `<option value="p:${x.id}">${esc(x.nome)} · ${brl(x.preco)}</option>`).join('')}</optgroup>` : ''}<option value="outro">Outro (digitar nome e valor)</option>`;
-  const pagFeitos = (a.pags || []).length ? `<h3 style="margin-top:16px">Pagamentos recebidos</h3>${a.pags.map(x => `<div class="row"><div class="g"><b>${FORMAS[x.forma] || 'Outro'}</b><small>${x.em ? dBR(local(x.em).data) + ' às ' + local(x.em).hora : ''}</small></div><b>${brl(x.valor)}</b></div>`).join('')}` : '';
+  const pagFeitos = (a.pags || []).length || (fechada && sinRec(a)) ? `<h3 style="margin-top:16px">Pagamentos recebidos</h3>${fechada && sinRec(a) ? `<div class="row"><div class="g"><b>Sinal · ${FORMAS[a.sinForma] || 'Outro'}</b><small>${dBR(local(a.sinEm).data)} às ${local(a.sinEm).hora}</small></div><b>${brl(a.sinal)}</b></div>` : ''}${(a.pags || []).map(x => `<div class="row"><div class="g"><b>${FORMAS[x.forma] || 'Outro'}</b><small>${x.em ? dBR(local(x.em).data) + ' às ' + local(x.em).hora : ''}</small></div><b>${brl(x.valor)}</b></div>`).join('')}` : '';
   const pagNovos = fechada ? '' : `<h3 style="margin-top:16px">Receber agora</h3>${c.pags.map((x, i) => `<div class="grid2"><div><label for="pf${i}">Forma de pagamento</label><select id="pf${i}" name="pf${i}">${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === x.forma ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div><label for="pv${i}">Valor recebido (R$)</label><input id="pv${i}" name="pv${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(x.valor)}"></div></div>`).join('')}
     <div class="acts" style="justify-content:flex-start">${c.pags.length < 4 ? '<button type="button" class="btn s" data-act="cmdpag">Dividir em outra forma</button>' : ''}${c.pags.length > 1 ? '<button type="button" class="btn s" data-act="cmdpagmenos">Tirar a última forma</button>' : ''}</div>
     <p class="mut" style="font-size:13px;margin:6px 0 0">Pode receber só uma parte: o resto fica em aberto até a próxima vez. Em dinheiro, digite o valor que a pessoa entregou e o app calcula o troco.</p>`;
-  modal(`<h2>Comanda · ${esc(cl?.nome || '')}</h2><p class="mut" style="margin-top:-6px">${esc(pr?.nome || '')} · ${diaTxt(a.data)} às ${a.hora}${a.origem === 'balcao' ? ' · sem horário marcado' : ''}</p>
+  modal(`<h2>Comanda · ${esc(cl?.nome || '')}</h2><p class="mut" style="margin-top:-6px">${esc(pr?.nome || '')} · ${diaTxt(a.data)} às ${a.hora}${a.origem === 'balcao' ? ' · sem horário marcado' : ''}</p><button type="button" class="btn s cmd-hora" data-act="cmdhora" data-id="${id}">Mudar horário</button>
   <form data-form="comanda" data-id="${id}">
   <div class="row"><div class="g"><b>${esc(sv?.nome || 'Serviço')}</b><small>serviço do atendimento</small></div>${fechada ? `<b>${brl(c.valor)}</b>` : `<label class="sr" for="cvalor">Valor de ${esc(sv?.nome || 'serviço')}</label><input id="cvalor" name="cvalor" type="number" min="0" step="0.01" inputmode="decimal" value="${c.valor}" style="width:120px">`}</div>
   ${linhas}
   ${fechada ? '' : `<div class="grid2" style="margin-top:10px"><div><label for="cmd-sel">Acrescentar</label><select id="cmd-sel">${opcoes}</select></div><div style="display:flex;align-items:flex-end"><button type="button" class="btn" data-act="cmdadd" style="width:100%">Acrescentar na comanda</button></div></div>
   <div id="cmd-outro" class="grid2" hidden><div><label for="cmd-on">Nome do item</label><input id="cmd-on" maxlength="60" placeholder="Ex.: Hidratação extra"></div><div><label for="cmd-ov">Valor (R$)</label><input id="cmd-ov" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
-  <div class="grid2"><div><label for="cdesc">Desconto (R$)</label><input id="cdesc" name="cdesc" type="number" min="0" step="0.01" inputmode="decimal" value="${c.desc || ''}" placeholder="0,00"></div><div><label for="cgorj">Gorjeta (R$)</label><input id="cgorj" name="cgorj" type="number" min="0" step="0.01" inputmode="decimal" value="${c.gorj || ''}" placeholder="0,00"></div></div>
-  <p class="mut" style="font-size:13px;margin:4px 0 0">A gorjeta vai inteira para ${esc((pr?.nome || 'o profissional').split(' ')[0])} e não entra no faturamento do negócio.</p>`}
+  <div class="grid2"><div><label for="cdesc">Desconto (R$)</label><input id="cdesc" name="cdesc" type="number" min="0" step="0.01" inputmode="decimal" value="${c.desc || ''}" placeholder="0,00"></div><div><label for="csinal">Sinal (R$)</label><input id="csinal" name="csinal" type="number" min="0" step="0.01" inputmode="decimal" value="${c.sinal || ''}" placeholder="0,00" aria-describedby="csinal-d"></div></div>
+  <p class="mut" id="csinal-d" style="font-size:13px;margin:4px 0 0">${a.sinal && !a.sinEm ? `O sinal de ${brl(a.sinal)} ainda não foi confirmado. Se ele entrou, digite o valor aqui.` : 'O que foi pago antes, para marcar o horário. Já sai do que falta receber.'}${a.sinPor ? ` Valor mudado por ${esc(a.sinPor.split(' ')[0])}.` : ''}</p>
+  ${a.gorj ? `<label for="cgorj">Gorjeta já anotada (R$)</label><input id="cgorj" name="cgorj" type="number" min="0" step="0.01" inputmode="decimal" value="${c.gorj || ''}" placeholder="0,00">` : ''}`}
   <div id="cmd-tot" style="margin-top:14px">${T.html}</div>
   ${pagFeitos}${pagNovos}
-  <div class="acts" style="margin-top:16px">${cl?.tel && (fechada || pagoV(a)) ? `<a class="btn" style="margin-right:auto" target="_blank" rel="noopener" href="${wa(cl.tel, msgRecibo(a))}">Recibo no WhatsApp</a>` : ''}${fechada ? `<button type="button" class="btn" data-act="cmdreabrir" data-id="${id}">Reabrir comanda</button><button type="button" class="btn p" data-act="close">Fechar</button>` : `<button class="btn" name="acao" value="aberto">Deixar em aberto</button><button class="btn p" name="acao" value="receber" id="cmd-receber">${(() => { const r = c.pags.reduce((t, x) => t + (+String(x.valor).replace(',', '.') || 0), 0); return r ? `Receber ${brl(Math.min(r, T.falta || r))}` : 'Receber'; })()}</button>`}</div>
+  <div class="acts" style="margin-top:16px">${cl?.tel && (fechada || pagoV(a)) ? `<a class="btn" style="margin-right:auto" target="_blank" rel="noopener" href="${wa(cl.tel, msgRecibo(a))}">Recibo no WhatsApp</a>` : ''}${fechada ? `<button type="button" class="btn" data-act="cmdreabrir" data-id="${id}">Reabrir comanda</button><button type="button" class="btn p" data-act="close">Fechar</button>` : `<button class="btn" name="acao" value="aberto">Deixar em aberto</button><button class="btn p" name="acao" value="receber" id="cmd-receber">${(() => { const r = c.pags.reduce((t, x) => t + (+String(x.valor).replace(',', '.') || 0), 0); return r ? `Receber ${brl(Math.min(r, T.falta || r))}` : T.falta ? 'Receber' : 'Fechar comanda'; })()}</button>`}</div>
   </form>`);
 }
 function msgRecibo(a) {
   const c = byId('clientes', a.cli), sv = byId('servicos', a.srv), l = [`• ${sv?.nome || 'Serviço'}: ${brl(base(a))}`, ...(a.itens || []).map(i => `• ${i.nome}${(i.qtd || 1) > 1 ? ` (${i.qtd}x)` : ''}: ${brl((+i.valor || 0) * (i.qtd || 1))}`)];
-  return [`Olá, ${primeiro(c)}! Aqui está o resumo do seu atendimento em ${S.biz.nome} (${dBR(a.data)}):`, '', ...l, a.desc ? `Desconto: - ${brl(a.desc)}` : null, `Total: ${brl(val(a))}`, a.gorj ? `Gorjeta: ${brl(a.gorj)}` : null, (a.pags || []).length ? `Pago: ${a.pags.map(x => `${FORMAS[x.forma] || 'Outro'} ${brl(x.valor)}`).join(', ')}` : null, !a.pago && saldo(a) ? `Falta pagar: ${brl(saldo(a))}` : null, '', 'Obrigado pela preferência!'].filter(x => x !== null).join('\n');
+  return [`Olá, ${primeiro(c)}! Aqui está o resumo do seu atendimento em ${S.biz.nome} (${dBR(a.data)}):`, '', ...l, a.desc ? `Desconto: - ${brl(a.desc)}` : null, `Total: ${brl(val(a))}`, a.gorj ? `Gorjeta: ${brl(a.gorj)}` : null, sinRec(a) ? `Sinal: ${brl(a.sinal)}` : null, (a.pags || []).length ? `Pago: ${a.pags.map(x => `${FORMAS[x.forma] || 'Outro'} ${brl(x.valor)}`).join(', ')}` : null, !a.pago && saldo(a) ? `Falta pagar: ${brl(saldo(a))}` : null, '', 'Obrigado pela preferência!'].filter(x => x !== null).join('\n');
 }
 function mBalcao() {
   if (!S.servicos.length || !S.equipe.length) { toast('Cadastre pelo menos um serviço e um profissional'); return; }
@@ -1258,6 +1347,23 @@ function mNovoAcesso(id, t) {
   <div class="acts"><button class="btn" data-act="close" style="margin-right:auto">Fechar</button><button class="btn" data-act="copyacesso">Copiar mensagem</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(ui.acessoMsg)}">Enviar no WhatsApp</a></div>`);
 }
 const msgConvite = (pr, c) => `Olá, ${pr.nome.split(' ')[0]}! Você foi convidado para a equipe de ${S.biz.nome} no Agendaí. Abra este link e crie sua senha para entrar (e-mail ${c.email}): ${linkConvite(c)}`;
+// sinal já recebido e o cliente não vem: fica com o negócio ou volta para o cliente
+const devolveSinal = v => v.sinal === 'devolvi' ? { sinal_devolvido_em: new Date().toISOString() } : {};
+const optSinal = (a, devolve) => !a || !sinRec(a) ? '' : `<fieldset class="fsinal"><legend>O sinal de ${brl(a.sinal)}</legend><label class="chk"><input type="radio" name="sinal" value="fica" ${devolve ? '' : 'checked'}> <span>Fica com o negócio</span></label><label class="chk"><input type="radio" name="sinal" value="devolvi" ${devolve ? 'checked' : ''}> <span>Devolvi para ${esc(primeiro(byId('clientes', a.cli)) || 'o cliente')}</span></label><p class="mut">O app só anota. A devolução do dinheiro é feita por você no app do banco.</p></fieldset>`;
+function mCancelar(id) {
+  const a = byId('ags', id), h = (new Date(toISO(a.data, a.hora)) - Date.now()) / 36e5, r = S.biz.sinal.devolve;
+  modal(`<h2>Cancelar agendamento?</h2><p>O horário volta a ficar livre na agenda e no link.</p><form data-form="cancelar" data-id="${id}">${optSinal(a, r > 0 && h >= r)}<div class="acts"><button type="button" class="btn" data-act="close">Voltar</button><button class="btn p">Cancelar agendamento</button></div></form>`);
+}
+// valor do sinal: administrador e funcionário mudam; só o administrador confirma que recebeu
+function mSinal(id) {
+  const a = byId('ags', id); if (!a) return;
+  const c = byId('clientes', a.cli), g = gestor(), pend = g && !a.sinEm;
+  modal(`<h2>Sinal · ${esc(c?.nome || '')}</h2><p class="mut" style="margin-top:-6px">${esc(byId('servicos', a.srv)?.nome || '')} · ${diaTxt(a.data)} às ${a.hora}</p>
+  ${pend ? `<p>${sinVenceu(a) ? 'O prazo venceu e o horário voltou a ficar livre. Se o pagamento entrou, confirme aqui: o horário volta para a agenda se ninguém tiver marcado no lugar.' : a.sinAv ? 'A pessoa disse que pagou. Confira no app do seu banco antes de confirmar.' : `Ainda não pago. O horário fica guardado${a.sinAte ? ` até ${ateTxt(a.sinAte)}` : ''}.`}</p>` : ''}
+  <form data-form="sinal" data-id="${id}"><div class="grid2"><div><label for="s-valor">Valor do sinal (R$)</label><input id="s-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" required value="${a.sinal.toFixed(2)}" aria-describedby="s-d"></div>${pend ? `<div><label for="s-forma">Forma de pagamento</label><select id="s-forma" name="forma">${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>` : ''}</div>
+  <p class="mut" id="s-d" style="font-size:13px;margin:6px 0 0">${pend ? `O atendimento custa ${brl(val(a))}. Se a pessoa pagou outro valor, corrija antes de confirmar.${sinVenceu(a) ? '' : ' Para confirmar sem sinal, salve com 0.'}` : g ? `Recebido em ${dBR(local(a.sinEm).data)}, ${FORMAS[a.sinForma]}. O que falta receber muda junto.` : 'O administrador vê a mudança na comanda.'}</p>
+  <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">${pend ? 'Voltar' : 'Cancelar'}</button>${pend ? `${sinVenceu(a) ? '' : '<button class="btn" name="acao" value="salvar">Só mudar o valor</button>'}<button class="btn p" name="acao" value="receber">Sinal recebido</button>` : '<button class="btn p">Salvar</button>'}</div></form>`);
+}
 const confirmar = (titulo, texto, act, id, botao = 'Confirmar', perigo = false) => modal(`<h2>${titulo}</h2><p>${texto}</p><div class="acts"><button class="btn" data-act="close">Voltar</button><button class="btn ${perigo ? 'perigo' : 'p'}" data-act="${act}" data-id="${id || ''}">${botao}</button></div>`);
 // Desfaz uma remoção (o cadastro só fica inativo, então dá para trazer de volta)
 const volta = async (tab, id, msg) => { if (await q(db.from(tab).update({ ativo: true }).eq('id', id))) { toast(msg); await recarregar(); } };
@@ -1281,6 +1387,7 @@ const VIEWS = { painel: vPainel, agenda: vAgenda, lembretes: vLembretes, cliente
 const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).hidden = x !== id; };
 function render() {
   if (K.token) { show('pub'); renderCartao(); return; }
+  if (SN.id) { show('pub'); renderSinal(); return; }
   if (P.slug) { show('pub'); renderPub(); return; }
   if (configured && acessoToken && !AC.fora) { show('auth'); artAuth('entrar'); renderAcesso($('#authc')); return; }
   let r = location.hash.slice(1) || 'inicio';
@@ -1325,18 +1432,31 @@ const A = {
     else { const [t, id] = sel.split(':'), x = t === 's' ? byId('servicos', id) : S.produtos.find(y => y.id === id); if (!x) return; const ja = c.itens.find(i => i.ref === id && i.tipo === (t === 's' ? 'servico' : 'produto')); if (ja) ja.qtd = (ja.qtd || 1) + 1; else c.itens.push({ tipo: t === 's' ? 'servico' : 'produto', ref: id, nome: x.nome, valor: t === 's' ? precoDe(byId('ags', c.id)?.pro, id) : x.preco, qtd: 1 }); }
     mComanda(c.id, true);
   },
+  cmdhora(id) { cmdLer(); mHorario(id, true); },
+  hora: id => mHorario(id),
+  cmdvoltar: id => mComanda(id, true),
   cmddel(i) { cmdLer(); ui.cmd.itens.splice(+i, 1); mComanda(ui.cmd.id, true); },
   cmdpag() { cmdLer(); const T = cmdTotais(); ui.cmd.pags.push({ forma: 'dinheiro', valor: String(Math.max(0, r2(T.falta - T.rec)) || '') }); ui.cmd.editouPag = true; mComanda(ui.cmd.id, true); },
   cmdpagmenos() { cmdLer(); ui.cmd.pags.pop(); mComanda(ui.cmd.id, true); },
-  cmdreabrir: id => confirmar('Reabrir comanda?', 'Os pagamentos registrados nesta comanda serão apagados e ela volta a ficar em aberto. Os itens continuam.', 'cmdreabrirok', id, 'Reabrir'),
+  cmdreabrir: id => confirmar('Reabrir comanda?', 'Os pagamentos registrados nesta comanda serão apagados e ela volta a ficar em aberto. Os itens e o sinal continuam.', 'cmdreabrirok', id, 'Reabrir'),
   async cmdreabrirok(id) { close(); if (await q(db.from('agendamentos').update({ pago: false, pagamentos: [], pago_em: null }).eq('id', id))) { await recarregar(); mComanda(id); } },
   // funcionário marca o que aconteceu; a comanda e a cobrança ficam com o administrador
   async marcar(x) { const [id, st] = x.split(':'); if (await q(db.rpc('marcar_atendimento', { p_id: id, p_status: st }))) { toast({ concluido: 'Atendimento concluído', falta: 'Falta registrada', marcado: 'Horário voltou para marcado' }[st]); await recarregar(); } },
-  falta(id) { modal(`<h2>Registrar falta</h2><form data-form="falta" data-id="${id}"><label for="f-m">Multa por falta (R$)</label><input id="f-m" type="number" min="0" step="0.01" name="multa" value="0"><p class="mut">Deixe 0 para registrar só a falta, sem multa.</p>${foot()}</form>`); },
+  falta(id) { modal(`<h2>Registrar falta</h2><form data-form="falta" data-id="${id}"><label for="f-m">Multa por falta (R$)</label><input id="f-m" type="number" min="0" step="0.01" name="multa" value="0"><p class="mut">Deixe 0 para registrar só a falta, sem multa.</p>${optSinal(byId('ags', id), false)}${foot()}</form>`); },
   multapaga: id => upAg(id, { multa_paga: true }, 'Multa registrada como paga'),
-  cancel: id => confirmar('Cancelar agendamento?', 'O horário volta a ficar livre na agenda e no link.', 'cancelok', id, 'Cancelar agendamento'),
+  async copiapix() { try { await navigator.clipboard.writeText(SN.d.pix); toast('Chave Pix copiada'); } catch (e) { toast('Não deu para copiar. Toque e segure a chave para selecionar.', { erro: true }); } },
+  async sinalpago(_id, b) {
+    const k = SN.d; b.disabled = true;
+    if (digits(k.negocio.whatsapp).length >= 10) window.open(wa(k.negocio.whatsapp, msgComprovante(k)), '_blank', 'noopener');
+    const { data, error } = await db.rpc('sinal_avisar', { p_id: SN.id });
+    if (error || !data) { b.disabled = false; toast(erroMsg(error || {}), { erro: true }); return; }
+    SN.d = data; renderSinal(); scrollTo(0, 0);
+  },
+  sinal: id => mSinal(id),
+  cobrasinal(id) { const a = byId('ags', id), c = a && byId('clientes', a.cli); if (c) mMsg({ titulo: `Pedir o sinal para ${primeiro(c) || 'cliente'}`, tel: c.tel, padrao: msgSinal(a) }); },
+  cancel: id => sinRec(byId('ags', id) || {}) ? mCancelar(id) : confirmar('Cancelar agendamento?', 'O horário volta a ficar livre na agenda e no link.', 'cancelok', id, 'Cancelar agendamento'),
   cancelok: id => { close(); upAg(id, { status: 'cancelado' }, 'Agendamento cancelado'); },
-  reabrir: id => upAg(id, { status: 'marcado', pago: false, multa: 0, multa_paga: false, pagamentos: [], gorjeta: 0, pago_em: null }),
+  reabrir: id => upAg(id, { status: 'marcado', pago: false, multa: 0, multa_paga: false, pagamentos: [], gorjeta: 0, pago_em: null, ...(byId('ags', id)?.sinDev ? { sinal_devolvido_em: null } : {}) }),
   dia(n) { ui.dia = addD(ui.dia, ui.modo === 'sem' ? +n * 7 : +n); render(); }, hoje() { ui.dia = today(); render(); },
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
   atualizar: async () => { await recarregar(); toast('Agenda atualizada'); },
@@ -1551,10 +1671,13 @@ const F = {
   async comanda(v, id) {
     cmdLer(); const c = ui.cmd, a = byId('ags', id); if (!c || !a) return;
     const T = cmdTotais(), upd = { valor: r2(c.valor), itens: c.itens.map(i => ({ tipo: i.tipo, ref: i.ref || null, nome: i.nome, valor: r2(i.valor), qtd: i.qtd || 1 })), desconto: Math.min(r2(c.desc), bruto(cmdTmp())), gorjeta: r2(c.gorj) };
+    const sin = r2(c.sinal), sinAnt = sinRec(a);
+    if (sin > val(cmdTmp()) + r2(c.gorj) + 0.004) { falha('O sinal passa do total da comanda. Confira o valor.', '[name=csinal]'); return; }
+    if (sin !== sinAnt) Object.assign(upd, sin ? { sinal: sin, sinal_em: a.sinEm || new Date().toISOString(), sinal_devolvido_em: null } : { sinal: 0 }, { sinal_mudou_em: new Date().toISOString(), sinal_mudou_por: byId('equipe', S.meuPro)?.nome || 'Administrador' });
     let msg = 'Comanda salva em aberto', fechou = false, troco = 0;
     if (v.acao === 'receber') {
       const novos = c.pags.map(x => ({ forma: x.forma, valor: r2(String(x.valor).replace(',', '.')) })).filter(x => x.valor > 0);
-      if (!novos.length) { falha(T.falta ? 'Digite o valor recebido' : 'Nada a receber'); if (T.falta) return; }
+      if (!novos.length && T.falta) { falha('Digite o valor recebido'); return; }
       let soma = novos.reduce((t, x) => t + x.valor, 0);
       if (soma > T.falta + 0.004) {
         const din = novos.find(x => x.forma === 'dinheiro');
@@ -1571,6 +1694,20 @@ const F = {
     const b = byId('ags', id), cl = byId('clientes', b?.cli);
     if (fechou) modal(`<h2>Comanda fechada</h2><p style="margin-top:0">${esc(cl?.nome || '')} · total ${brl(val(b))}${b.gorj ? ` + ${brl(b.gorj)} de gorjeta` : ''}.</p>${troco ? `<p style="font-size:20px"><b>Troco: ${brl(troco)}</b></p>` : ''}<div class="acts">${cl?.tel ? `<a class="btn" target="_blank" rel="noopener" href="${wa(cl.tel, msgRecibo(b))}">Enviar recibo no WhatsApp</a>` : ''}<button class="btn p" data-act="close">Pronto</button></div>`);
     else toast(msg);
+  },
+  async cmdhora(v, id) {
+    const a = byId('ags', id); if (!a) return;
+    if (!v.data || !v.hora) { falha('Escolha o dia e a hora', v.data ? '[name=hora]' : '[name=data]'); return; }
+    if (v.data !== a.data || v.hora !== a.hora) {
+      const feito = a.status === 'concluido', dur = gestor() ? durSrv(a.pro, a.srv) : durDe(a);
+      if (feito && v.data > today() && v.data !== a.data) { falha(`Este atendimento já foi concluído. Para marcar em um dia que ainda vai chegar, toque em Desfazer na agenda e depois em ${gestor() ? 'Reagendar' : 'Mudar horário'}.`, '[name=data]'); return; }
+      if (!feito && v.data < today()) { falha('Escolha um dia a partir de hoje', '[name=data]'); return; }
+      if (busy(v.data, a.pro, tm(v.hora), dur, id)) { falha(gestor() ? `${byId('equipe', a.pro)?.nome.split(' ')[0] || 'O profissional'} já tem outro atendimento nesse horário` : 'Você já tem outro atendimento nesse horário', '[name=hora]'); return; }
+      if (!await q(db.rpc('mudar_horario', { p_id: id, p_inicio: toISO(v.data, v.hora) }))) return;
+      ui.dia = v.data; toast('Horário do atendimento mudado'); await recarregar();
+    }
+    if (v.volta !== 'comanda') { close(); return; }
+    mComanda(id, true);
   },
   async balcao(v) {
     const s = byId('servicos', v.srv); if (!s || !v.hora) return;
@@ -1598,7 +1735,9 @@ const F = {
     }
     if (!v.hora) { falha('Escolha um horário livre', '[name=hora]'); return; }
     const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, v.srv) * 60000).toISOString(), valor = String(v.valor ?? '').trim() === '' ? precoDe(v.pro, v.srv) : Math.max(0, r2(v.valor));
-    const campos = { cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado', valor };
+    const sinal = v.sinal === undefined ? null : Math.max(0, r2(v.sinal));
+    if (sinal > valor) { falha('O sinal não pode ser maior que o valor do atendimento', '[name=sinal]'); return; }
+    const campos = { ...(sinal === null ? {} : { sinal }), cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado', valor };
     const old = id ? byId('ags', id) : null, mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
     if (id && mudou) Object.assign(campos, { lembrete_em: null, confirmado_em: null });
     const novoId = id || uuid();
@@ -1609,9 +1748,27 @@ const F = {
     close(); ui.dia = v.data; toast(id ? 'Horário reagendado' : 'Agendamento criado'); await recarregar();
     // oferece mandar a confirmação logo em seguida
     const a = byId('ags', novoId), c = a && byId('clientes', a.cli);
-    if (a && mudou && digits(c?.tel).length >= 10) mMsg({ titulo: id ? 'Avisar da mudança?' : 'Mandar confirmação?', sub: `${id ? 'Horário reagendado' : 'Agendamento criado'}. Quer avisar ${esc(primeiro(c))} pelo WhatsApp? O texto já está pronto; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: preencher(modelo('confirmacao'), varsAg(a)) });
+    const temZap = digits(c?.tel).length >= 10;
+    if (a && sinPend(a) && temZap && (mudou || !(old && sinPend(old)))) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro(c))} está guardado até ${ateTxt(a.sinAte)}. A mensagem já leva o link com a chave Pix; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: msgSinal(a) });
+    else if (a && mudou && temZap) mMsg({ titulo: id ? 'Avisar da mudança?' : 'Mandar confirmação?', sub: `${id ? 'Horário reagendado' : 'Agendamento criado'}. Quer avisar ${esc(primeiro(c))} pelo WhatsApp? O texto já está pronto; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: preencher(modelo('confirmacao'), varsAg(a)) });
   },
-  async falta(v, id) { close(); await upAg(id, { status: 'falta', multa: +v.multa || 0, multa_paga: false }, 'Falta registrada'); },
+  async falta(v, id) { close(); await upAg(id, { status: 'falta', multa: +v.multa || 0, multa_paga: false, ...devolveSinal(v) }, 'Falta registrada'); },
+  async cancelar(v, id) { close(); await upAg(id, { status: 'cancelado', ...devolveSinal(v) }, 'Agendamento cancelado'); },
+  async sinal(v, id) {
+    const a = byId('ags', id), valor = r2(String(v.valor ?? '').replace(',', '.')), recebe = v.acao === 'receber';
+    if (recebe && valor <= 0) { falha('Digite o valor recebido', '[name=valor]'); return; }
+    if (String(v.valor ?? '').trim() === '' || valor < 0) { falha('Digite o valor do sinal', '[name=valor]'); return; }
+    if (!await q(recebe ? db.rpc('receber_sinal', { p_id: id, p_valor: valor, p_forma: v.forma || 'pix' }) : db.rpc('mudar_sinal', { p_id: id, p_valor: valor }))) return;
+    close(); toast(recebe ? 'Sinal recebido: horário confirmado' : valor ? 'Valor do sinal salvo' : 'Horário confirmado sem sinal'); await recarregar();
+    const c = recebe && byId('clientes', a?.cli), b = c && byId('ags', id);
+    if (b && b.status === 'marcado' && digits(c.tel).length >= 10) mMsg({ titulo: 'Avisar que está confirmado?', sub: `Sinal recebido. Quer avisar ${esc(primeiro(c))} pelo WhatsApp?`, nao: 'Agora não', tel: c.tel, padrao: `Recebemos o sinal de ${brl(b.sinal)}. ${preencher(modelo('confirmacao'), varsAg(b))}` });
+  },
+  async sinalcfg(v) {
+    const n = { ativo: !!v.ativo, pct: Math.round(+v.pct), pix: (v.pix || '').trim(), prazo: +v.prazo, devolve: +v.devolve };
+    if (!(n.pct >= 1 && n.pct <= 100)) { falha('Use de 1% a 100%', '[name=pct]'); return; }
+    if (n.ativo && n.pix.length < 5) { falha('Digite a sua chave Pix', '[name=pix]'); return; }
+    if (await q(db.from('negocios').update({ sinal_ativo: n.ativo, sinal_pct: n.pct, sinal_pix: n.pix, sinal_prazo_min: n.prazo, sinal_devolve_h: n.devolve }).eq('id', S.biz.id))) { S.biz.sinal = n; toast(n.ativo ? 'Sinal ligado' : 'Sinal salvo (desligado)'); render(); }
+  },
   async cli(v, id) {
     const d = { nome: v.nome.trim(), telefone: digits(v.tel) || null, nascimento: v.nasc || null, ficha: v.ficha, notas: v.notas };
     const antes = id ? byId('clientes', id)?.av : false, agora = !!v.avisos;
@@ -1697,9 +1854,10 @@ const F = {
     if (await q(db.from('negocios').update({ modelos: m }).eq('id', S.biz.id))) { S.biz.modelos = m; toast('Mensagens salvas'); render(); }
   },
   async pub(v, _id, f) {
-    const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Confirmando…';
+    const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Marcando…';
     const { data, error } = await db.rpc('agendar_publico', { p_slug: P.slug, p_servico: P.srv, p_dia: P.data, p_horario: P.hora, p_nome: v.nome, p_telefone: v.tel, p_profissional: P.pro === 'any' ? null : P.pro, p_aceite: !!v.aceite, ...(v.lembrete ? { p_lembrete: true } : {}) });
     if (error) { falha(erroMsg(error)); btn.disabled = false; await pubSlots(); return; }
+    if (+data.sinal > 0) { SN.id = data.agendamento_id; SN.d = null; history.replaceState(null, '', location.pathname + '?sinal=' + SN.id); render(); await sinalIniciar(); scrollTo(0, 0); return; }
     P.ok = { servico: P.servicos.find(x => x.id === P.srv)?.nome, profissional: data.profissional, valor: data.valor ?? null, data: P.data, hora: P.hora, nome: v.nome.trim() };
     renderPub(); scrollTo(0, 0);
   }
@@ -1746,11 +1904,12 @@ document.addEventListener('input', e => {
   if (!e.target.closest('form[data-form=comanda]') || !ui.cmd) return;
   if (/^p[fv]\d/.test(e.target.name || '')) ui.cmd.editouPag = true;
   cmdLer(); let T = cmdTotais();
-  // enquanto ninguém digitou o valor recebido, ele acompanha o total (gorjeta, desconto, quantidades)
+  // enquanto ninguém digitou o valor recebido, ele acompanha o total (sinal, desconto, quantidades)
   const pv = $('#pv0');
   if (pv && !ui.cmd.editouPag && ui.cmd.pags.length === 1) { pv.value = T.falta ? String(T.falta) : ''; ui.cmd.pags[0].valor = pv.value; T = cmdTotais(); }
-  $('#cmd-tot').innerHTML = T.html; const rb = $('#cmd-receber'); if (rb) rb.textContent = T.rec ? `Receber ${brl(Math.min(T.rec, T.falta))}` : 'Receber';
+  $('#cmd-tot').innerHTML = T.html; const rb = $('#cmd-receber'); if (rb) rb.textContent = T.rec ? `Receber ${brl(Math.min(T.rec, T.falta))}` : T.falta ? 'Receber' : 'Fechar comanda';
 });
+document.addEventListener('input', e => { if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') e.target.form.dataset.sinfixo = '1'; });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { ui.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) { } } });
 document.addEventListener('focusin', e => { if (e.target.id?.startsWith('mod-')) ui.ta = e.target; });
 addEventListener('hashchange', () => { close(); render(); });
@@ -1771,6 +1930,7 @@ async function iniciar() {
   const slug = new URLSearchParams(location.search).get('agendar');
   if (!configured) { carregando = false; render(); return; }
   if (K.token) { render(); await cartaoIniciar(); return; }
+  if (SN.id) { render(); await sinalIniciar(); return; }
   if (slug) { P.slug = slug; render(); await pubIniciar(slug); return; }
   carregarPlanos().then(() => { if (!$('#land').hidden) renderLand(); });
   if (linkErro) { ui.linkErro = linkErro; db.auth.getSession().finally(() => { if (/error/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#entrar'); render(); }); }
