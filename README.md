@@ -36,7 +36,7 @@ Adicione `http://localhost:8000` nas Redirect URLs do Supabase se for testar cad
 - No banco: rode `supabase_schema.sql` e depois `migracao_login_equipe.sql` (projetos novos). No Projeto_Agenda isso já foi aplicado.
 - O administrador abre **Equipe > Acesso ao app**, informa o e-mail do profissional e envia o link do convite (WhatsApp ou copiar).
 - A pessoa cria a conta com esse e-mail, confirma pelo e-mail recebido e entra direto na equipe.
-- **Administrador**: quem criou o negócio; é um só e vê tudo. **Funcionário**: vê só a própria agenda, sem valores, e marca o que foi concluído ou faltou.
+- **Administrador**: quem criou o negócio; é um só e vê tudo. **Funcionário**: vê só a própria agenda, sem valores, marca horários novos para si e registra o que foi concluído ou faltou.
 
 
 ## Versões de design (backups)

@@ -302,7 +302,7 @@ async function carregarNegocio() {
 async function carregarMinhaAgenda() {
   const { data, error } = await db.rpc('minha_agenda', { p_negocio: S.biz.id }); if (error) throw error;
   const p = data.profissional, l = p ? data.agendamentos : [];
-  Object.assign(S, { produtos: [], despesas: [], convites: [], meuPro: p?.id || null,
+  Object.assign(S, { produtos: [], despesas: [], convites: [], meuPro: p?.id || null, meusServ: p?.servicos || [],
     equipe: p ? [{ id: p.id, nome: p.nome, uid: user.id, foto: p.foto_url || '', dias: p.dias?.length ? p.dias : null, abre: p.abre?.slice(0, 5) || '', fecha: p.fecha?.slice(0, 5) || '', servs: [], precos: {} }] : [],
     clientes: l.map(a => ({ id: a.id, nome: a.cliente })), servicos: l.map(a => ({ id: a.id, nome: a.servico })),
     ags: l.map(a => ({ id: a.id, cli: a.id, srv: a.id, pro: p.id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, origem: a.origem, desfaz: a.desfaz, sinal: +a.sinal || 0, sinSit: a.sinal_sit || '', sinEdita: !!a.sinal_edita, horaEdita: !!a.hora_edita })) });
@@ -329,7 +329,7 @@ async function carregarTudo() {
   S.convites = cv.map(c => ({ id: c.id, pro: c.profissional_id, email: c.email, papel: c.papel, aceito: !!c.aceito_em, token: c.token }));
   S.meuPro = S.equipe.find(p => p.uid === user.id)?.id || null;
   S.clientes = cl.map(c => ({ id: c.id, nome: c.nome, tel: c.telefone || '', nasc: c.nascimento || '', ficha: c.ficha || '', notas: c.notas || '', av: !!c.aceita_avisos, avEm: c.aceite_avisos_em || '', avOrig: c.aceite_avisos_origem || '', avL: !!c.aceita_lembrete, avLEm: c.aceite_lembrete_em || '', avLOrig: c.aceite_lembrete_origem || '', resg: c.fidelidade_resgates || 0, token: c.cartao_token, retAv: c.retorno_avisado_em || '' }));
-  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, sinal: +a.sinal || 0, sinAte: a.sinal_ate || null, sinAv: a.sinal_avisado_em || null, sinEm: a.sinal_em || null, sinForma: a.sinal_forma || 'pix', sinDev: a.sinal_devolvido_em || null, sinPor: a.sinal_mudou_por || '', horaPor: a.horario_mudou_por || '', lemb: a.lembrete_em, conf: a.confirmado_em, env: S.envios.find(e => e.agendamento_id === a.id && +new Date(e.inicio) === +new Date(a.inicio)) || null }));
+  S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, sinal: +a.sinal || 0, sinAte: a.sinal_ate || null, sinAv: a.sinal_avisado_em || null, sinEm: a.sinal_em || null, sinForma: a.sinal_forma || 'pix', sinDev: a.sinal_devolvido_em || null, sinPor: a.sinal_mudou_por || '', horaPor: a.horario_mudou_por || '', marcPor: a.marcado_por || '', lemb: a.lembrete_em, conf: a.confirmado_em, env: S.envios.find(e => e.agendamento_id === a.id && +new Date(e.inicio) === +new Date(a.inicio)) || null }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
 async function recarregar() { try { await carregarTudo(); } catch (e) { falha(erroMsg(e)); } render(); }
@@ -848,7 +848,7 @@ function agCard(a) {
     : sinVenceu(a) ? `<button class="btn s" data-act="sinal" data-id="${a.id}">Recebi o sinal</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`
     : a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>${btnLemb(a)}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Reagendar</button>${mudaSin}<button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
     : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : aberta(a) ? `<button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : a.status === 'concluido' ? `<button class="btn s" data-act="comanda" data-id="${a.id}">Ver comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
-  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} ${sinPend(a) ? `<span class="chip marcado">${a.sinAv ? 'Disse que pagou' : 'Aguardando sinal'}</span>` : sinVenceu(a) ? '<span class="chip cancelado">Sinal não pago</span>' : aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')}${a.itens?.length ? ` + ${a.itens.length} ite${a.itens.length > 1 ? 'ns' : 'm'}` : ''} · ${s?.dur || 0} min · ${brl(val(a))}${aberta(a) && pagoV(a) ? ` · falta ${brl(saldo(a))}` : ''}${txtSinal(a)}${a.horaPor && a.status !== 'cancelado' && a.horaPor !== (byId('equipe', S.meuPro)?.nome || 'Administrador') ? ` · horário mudado por ${esc(a.horaPor.split(' ')[0])}` : ''}${a.origem === 'link' ? ' · pelo link' : a.origem === 'balcao' ? ' · sem horário marcado' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
+  return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b><span>${a.status === 'marcado' ? chipLemb(a) : ''} ${sinPend(a) ? `<span class="chip marcado">${a.sinAv ? 'Disse que pagou' : 'Aguardando sinal'}</span>` : sinVenceu(a) ? '<span class="chip cancelado">Sinal não pago</span>' : aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</span></div><div class="mut" style="font-size:14px">${esc(s?.nome || 'Serviço removido')}${a.itens?.length ? ` + ${a.itens.length} ite${a.itens.length > 1 ? 'ns' : 'm'}` : ''} · ${s?.dur || 0} min · ${brl(val(a))}${aberta(a) && pagoV(a) ? ` · falta ${brl(saldo(a))}` : ''}${txtSinal(a)}${a.horaPor && a.status !== 'cancelado' && a.horaPor !== (byId('equipe', S.meuPro)?.nome || 'Administrador') ? ` · horário mudado por ${esc(a.horaPor.split(' ')[0])}` : ''}${a.marcPor ? ` · marcado por ${esc(a.marcPor.split(' ')[0])}` : ''}${a.origem === 'link' ? ' · pelo link' : a.origem === 'balcao' ? ' · sem horário marcado' : ''}${a.status === 'falta' && a.multa ? ` · multa ${brl(a.multa)}${a.multaPaga ? ' paga' : ' pendente'}` : ''}</div><div class="acts">${act}</div></div>`;
 }
 document.addEventListener('toggle', e => { if (e.target.matches?.('details.abertas')) ui[e.target.dataset.k || 'abertas'] = e.target.open; }, true);
 // horários guardados que ainda dependem do sinal; quem avisou que pagou vem primeiro
@@ -888,7 +888,7 @@ function boxCaixa() {
 }
 function vAgenda() {
   const d = ui.dia, dt = parse(d);
-  const ctl = `<div class="ctl agctl"><span class="grp nav-dia"><button class="btn s" data-act="dia" data-id="-1" aria-label="Dia anterior">${ICO.esq}</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo dia">${ICO.dir}</button><button class="btn s" data-act="hoje">Hoje</button></span><span class="grp"><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s ico" data-act="atualizar" aria-label="Atualizar agenda" title="Atualizar agenda">${ICO.atualizar}</button></span>${gestor() ? '<span class="grp acoes"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></span>' : ''}</div>`;
+  const ctl = `<div class="ctl agctl"><span class="grp nav-dia"><button class="btn s" data-act="dia" data-id="-1" aria-label="Dia anterior">${ICO.esq}</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo dia">${ICO.dir}</button><button class="btn s" data-act="hoje">Hoje</button></span><span class="grp"><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s ico" data-act="atualizar" aria-label="Atualizar agenda" title="Atualizar agenda">${ICO.atualizar}</button></span>${gestor() ? '<span class="grp acoes"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></span>' : S.meusServ.length ? '<span class="grp acoes"><button class="btn p" data-act="meunovo">Novo horário</button></span>' : ''}</div>`;
   if (!gestor() && !S.meuPro) return head('Minha agenda') + '<div class="box"><p style="margin:0">Seu acesso ainda não está ligado a um profissional. Fale com o administrador.</p></div>';
   let body;
   if (ui.modo === 'dia') {
@@ -948,7 +948,7 @@ function vEquipe() {
   const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c + x.g }), { n: 0, v: 0, c: 0 });
   const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
   const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" aria-pressed="${dia}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" aria-pressed="${!dia}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
-  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada funcionário ver a própria agenda no celular. Ele não vê valores, comissão nem o financeiro.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
+  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada funcionário ver a própria agenda e marcar horários nela pelo celular. Ele não vê valores, comissão nem o financeiro.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
   <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços. Abra um profissional para ver o dia a dia dele no mês.</p>`;
 }
 function vFin() {
@@ -1002,7 +1002,7 @@ function boxModelos() {
 const boxExcluir = () => `<div class="box" id="aj-excluir"><h3 tabindex="-1">Excluir conta</h3><p class="mut" style="margin-top:0">${dono() ? 'Apaga para sempre o seu login, o negócio e todos os dados dele.' : 'Apaga para sempre o seu login. Os atendimentos que você fez continuam com o negócio.'}</p><div class="acts"><button class="btn perigo" data-act="excluirconta">Excluir conta</button></div></div>`;
 function vAjustes() {
   const b = S.biz;
-  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê a sua agenda, marca o que foi concluído e pode mudar o horário e o valor do sinal dos seus atendimentos. O restante fica com o administrador.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
+  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você vê a sua agenda, marca horários novos para você, registra o que foi concluído e pode mudar o horário e o valor do sinal dos seus atendimentos. O restante fica com o administrador.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
   const atalhos = [['aj-dados', 'Negócio'], ['aj-sinal', 'Sinal'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ...(S.auto ? [['aj-auto', 'Automático']] : []), ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
   return head('Ajustes') + `<nav class="atalhos" aria-label="Seções de Ajustes">${atalhos.map(([id, t]) => `<button type="button" class="btn s" data-act="irpara" data-id="${id}">${t}</button>`).join('')}</nav><div class="box" id="aj-dados"><h3 tabindex="-1">Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
@@ -1204,6 +1204,21 @@ function mAg(id) {
   poeValor(a ? base(a) : null); if (a && pedeSin) $('#a-sinal').value = a.sinal ? a.sinal.toFixed(2) : ''; if (a) $('#mbox form').dataset.sinfixo = '1';
   fillHoras(a?.hora, a?.id);
 }
+// funcionário marca na própria agenda: digita o nome e o WhatsApp (não vê a lista de clientes nem os preços)
+function mMeuAg() {
+  modal(`<h2>Novo horário</h2><form data-form="meuag">
+  <div class="grid2"><div><label for="m-nn">Nome</label><input id="m-nn" name="nn" required minlength="2" maxlength="120" autocomplete="off"></div><div><label for="m-nt">WhatsApp</label><input id="m-nt" name="nt" type="tel" inputmode="tel" required autocomplete="off" placeholder="DDD e número"></div></div>
+  <label for="m-srv">Serviço</label><select id="m-srv" name="srv">${S.meusServ.map(s => `<option value="${s.id}">${esc(s.nome)} · ${durTxt(s.dur)}</option>`).join('')}</select>
+  <div class="grid2"><div><label for="m-data">Data</label><input id="m-data" type="date" name="data" value="${ui.dia < today() ? today() : ui.dia}" min="${today()}" max="${addD(today(), 180)}" required></div><div><label for="m-hora">Horário livre</label><select id="m-hora" name="hora"></select></div></div>
+  <p class="mut" style="font-size:13px;margin:8px 0 0">O horário entra na sua agenda e o administrador vê que foi você quem marcou.</p>
+  <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Marcar horário</button></div></form>`);
+  fillMeuAg();
+}
+function fillMeuAg() {
+  const f = $('#mbox form[data-form=meuag]'); if (!f) return;
+  const d = f.data.value, l = d ? slots(d, S.meuPro, S.meusServ.find(s => s.id === f.srv.value)?.dur || 30) : [], antes = f.hora.value;
+  f.hora.innerHTML = l.length ? l.map(h => `<option ${h === antes ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${!d ? 'Escolha a data' : trabalha(S.meuPro, d) ? 'Sem horários livres' : 'Você está de folga neste dia'}</option>`;
+}
 // valor do agendamento: começa no preço de quem atende e o administrador pode combinar outro
 function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); poeSinal(); }
 // o sinal acompanha o valor até alguém digitar outro
@@ -1240,7 +1255,7 @@ function mPro(id) {
   <label>Serviços, preços e tempos</label><p class="mut" style="font-size:13px;margin:0 0 6px">Marque o que ${id ? esc(p.nome.split(' ')[0]) : 'a pessoa'} faz. Preço ou tempo vazio = o do serviço. Não está na lista? Cadastre primeiro em Serviços.</p>${tabPrecos(id ? p : null)}
   <label>Dias de trabalho</label><div class="chks">${S.biz.dias.slice().sort().map(d => `<label class="chk"><input type="checkbox" name="dia${d}" ${h.dias.includes(d) ? 'checked' : ''}> <span>${DOW[d]}</span></label>`).join('')}</div>
   <div class="grid2" style="max-width:360px"><div><label for="e-abre">Começa</label><input id="e-abre" type="time" name="abre" value="${h.abre}"></div><div><label for="e-fecha">Termina</label><input id="e-fecha" type="time" name="fecha" value="${h.fecha}"></div></div>
-  ${id && dono() && byId('equipe', id).uid !== user.id ? (() => { const c = S.convites.find(x => x.pro === id), pr = byId('equipe', id), st = !c ? (pr.uid ? 'Já entra no app.' : 'Ainda não tem login no app.') : c.aceito ? `Entra com ${esc(c.email)}.` : `Convite enviado para ${esc(c.email)}, aguardando a pessoa criar a conta.`; return `<label>Acesso ao app</label><p class="mut" style="font-size:13px;margin:0 0 6px">${st} Com login, a pessoa vê só a agenda dela, sem valores.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="acesso" data-id="${id}">${!c && !pr.uid ? 'Dar acesso ao app' : 'Ver acesso'}</button></div>`; })() : ''}
+  ${id && dono() && byId('equipe', id).uid !== user.id ? (() => { const c = S.convites.find(x => x.pro === id), pr = byId('equipe', id), st = !c ? (pr.uid ? 'Já entra no app.' : 'Ainda não tem login no app.') : c.aceito ? `Entra com ${esc(c.email)}.` : `Convite enviado para ${esc(c.email)}, aguardando a pessoa criar a conta.`; return `<label>Acesso ao app</label><p class="mut" style="font-size:13px;margin:0 0 6px">${st} Com login, a pessoa vê e marca só na agenda dela, sem valores.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="acesso" data-id="${id}">${!c && !pr.uid ? 'Dar acesso ao app' : 'Ver acesso'}</button></div>`; })() : ''}
   ${id ? `<label>Link pessoal de agendamento</label><p class="mut" style="font-size:13px;margin:0 0 6px;overflow-wrap:anywhere">${esc(linkPro(id))}</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn s" data-act="copylinkpro" data-id="${id}">Copiar link</button></div>` : ''}
   ${foot(id && S.equipe.length > 1 ? 'delpro' : '', 'Remover profissional')}</form>${id ? diaADia(id) : ''}`);
 }
@@ -1328,7 +1343,7 @@ function mAcesso(id) {
   const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
   if (!pr) return;
   if (!c && !pr.uid) {
-    modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p class="mut" style="margin-top:0">A pessoa cria a conta com este e-mail e entra como funcionário: vê só a própria agenda, sem valores nem financeiro.</p><form data-form="convite" data-id="${id}"><label for="cv-email">E-mail do profissional</label><input id="cv-email" name="email" type="email" required autocomplete="off" placeholder="nome@email.com">
+    modal(`<h2>Acesso de ${esc(pr.nome)}</h2><p class="mut" style="margin-top:0">A pessoa cria a conta com este e-mail e entra como funcionário: vê e marca só na própria agenda, sem valores nem financeiro.</p><form data-form="convite" data-id="${id}"><label for="cv-email">E-mail do profissional</label><input id="cv-email" name="email" type="email" required autocomplete="off" placeholder="nome@email.com">
     <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Criar convite</button></div></form>`);
     return;
   }
@@ -1420,6 +1435,7 @@ const go = h => { if (location.hash === '#' + h) render(); else location.hash = 
 const upAg = async (id, campos, msg) => { if (await q(db.from('agendamentos').update(campos).eq('id', id))) { if (msg) toast(msg); await recarregar(); } };
 const A = {
   close,
+  meunovo: () => mMeuAg(),
   novo: () => mAg(), edit: id => mAg(id),
   async done(id) { if (await q(db.from('agendamentos').update({ status: 'concluido', pago: false }).eq('id', id))) { await recarregar(); mComanda(id); toast('Atendimento concluído: comanda aberta'); } },
   comanda: id => mComanda(id),
@@ -1752,6 +1768,20 @@ const F = {
     if (a && sinPend(a) && temZap && (mudou || !(old && sinPend(old)))) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro(c))} está guardado até ${ateTxt(a.sinAte)}. A mensagem já leva o link com a chave Pix; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: msgSinal(a) });
     else if (a && mudou && temZap) mMsg({ titulo: id ? 'Avisar da mudança?' : 'Mandar confirmação?', sub: `${id ? 'Horário reagendado' : 'Agendamento criado'}. Quer avisar ${esc(primeiro(c))} pelo WhatsApp? O texto já está pronto; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: preencher(modelo('confirmacao'), varsAg(a)) });
   },
+  async meuag(v) {
+    const nome = (v.nn || '').trim(), tel = digits(v.nt);
+    if (nome.length < 2) { falha('Informe o nome', '[name=nn]'); return; }
+    if (tel.length < 10 || tel.length > 13) { falha('Informe o WhatsApp com DDD', '[name=nt]'); return; }
+    if (!v.hora) { falha('Escolha um dia com horário livre', '[name=data]'); return; }
+    const r = await q(db.rpc('marcar_na_minha_agenda', { p_negocio: S.biz.id, p_servico: v.srv, p_dia: v.data, p_horario: v.hora, p_nome: nome, p_telefone: tel }));
+    if (!r) return;
+    close(); ui.dia = v.data; await recarregar();
+    const outro = semAcento(r.cliente || nome) !== semAcento(nome);
+    toast(outro ? `Horário marcado. Este WhatsApp já estava cadastrado como ${r.cliente}.` : 'Horário marcado');
+    // com o sinal ligado, a pessoa precisa receber o link para pagar antes do prazo
+    const a = byId('ags', r.id);
+    if (a && +r.sinal > 0) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro({ nome: r.cliente }))} está guardado até ${ateTxt(r.sinal_ate)}. A mensagem já leva o link com a chave Pix e sai do seu WhatsApp.`, nao: 'Agora não', tel, padrao: msgSinal({ ...a, sinAte: r.sinal_ate }) });
+  },
   async falta(v, id) { close(); await upAg(id, { status: 'falta', multa: +v.multa || 0, multa_paga: false, ...devolveSinal(v) }, 'Falta registrada'); },
   async cancelar(v, id) { close(); await upAg(id, { status: 'cancelado', ...devolveSinal(v) }, 'Agendamento cancelado'); },
   async sinal(v, id) {
@@ -1814,7 +1844,7 @@ const F = {
     if (v.foto?.size) { try { await enviarFoto(pid, v.foto, antiga); } catch (e) { toast('Perfil salvo, mas a foto não subiu: ' + erroMsg(e), { erro: true }); } }
     else if (v.semfoto && caminhoLogo(antiga)) db.storage.from('logos').remove([caminhoLogo(antiga)]);
     close(); toast(id ? 'Perfil salvo' : 'Profissional cadastrado'); await recarregar();
-    if (!id && dono()) modal(`<h2>Dar acesso ao app?</h2><p>Com login próprio, ${esc(d.nome.split(' ')[0])} vê só a própria agenda no celular. Valores, comissão e financeiro continuam só com você.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><button class="btn p" data-act="acesso" data-id="${pid}">Dar acesso</button></div>`);
+    if (!id && dono()) modal(`<h2>Dar acesso ao app?</h2><p>Com login próprio, ${esc(d.nome.split(' ')[0])} vê e marca só na própria agenda, pelo celular. Valores, comissão e financeiro continuam só com você.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><button class="btn p" data-act="acesso" data-id="${pid}">Dar acesso</button></div>`);
   },
   async convite(v, id) {
     const email = v.email.trim().toLowerCase();
@@ -1896,6 +1926,7 @@ document.addEventListener('change', e => {
     enviarLogo(S.biz.id, t.files[0], S.biz.logo).then(u => { S.biz.logo = u; aplicarMarca(S.biz.nome, u, '#painel'); toast('Logo salva'); render(); })
       .catch(e => { falha(erroMsg(e)); render(); });
   }
+  else if (t.id === 'm-srv' || t.id === 'm-data') fillMeuAg();
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); if (t.id !== 'a-data') poeValor(); fillHoras(null, f.dataset.id || undefined); }
 });
