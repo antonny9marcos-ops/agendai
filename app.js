@@ -893,43 +893,92 @@ function boxCaixa() {
   <p class="mut nota">Confira com a gaveta e a maquininha no fim do dia. Pagamentos em partes entram no dia em que foram recebidos.</p></div>`;
 }
 // Horários livres de cada profissional: períodos corridos, sem fatiar de tantos em tantos minutos
-function livresDe(pro, data, pausa) {
+function livresDe(pro, data) {
   const h = horaPro(pro), f = tm(h.fecha), out = [];
   let m = Math.max(tm(h.abre), data === today() ? Math.ceil((nowMin() + 1) / 5) * 5 : 0);
   const oc = S.ags.filter(a => a.pro === pro && a.data === data && a.status !== 'cancelado').map(a => [tm(a.hora), tm(a.hora) + durDe(a)]);
-  if (pausa) oc.push(pausa);
   for (const [i, j] of oc.sort((x, y) => x[0] - y[0])) { if (Math.min(i, f) > m) out.push([m, Math.min(i, f)]); m = Math.max(m, j); }
   if (f > m) out.push([m, f]);
   return out;
 }
 const LV_DIAS = 62;
 function boxLivres() {
-  const L = ui.livres ||= { de: ui.dia < today() ? today() : ui.dia, ate: ui.dia < today() ? today() : ui.dia, srv: '', pro: '', pi: '', pf: '' }, max = addD(today(), 179);
+  const L = ui.livres ||= { de: ui.dia < today() ? today() : ui.dia, ate: ui.dia < today() ? today() : ui.dia, srv: '', pro: '', passo: 'srv' }, max = addD(today(), 179);
   if (L.srv && !byId('servicos', L.srv)) L.srv = ''; if (L.pro && !byId('equipe', L.pro)) L.pro = '';
   const op = (l, v) => l.map(x => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
   return `<div class="box lv-f"><div><label for="lv-de">De</label><input id="lv-de" type="date" value="${L.de}" min="${today()}" max="${max}"></div><div><label for="lv-ate">Até</label><input id="lv-ate" type="date" value="${L.ate}" min="${today()}" max="${max}"></div>
   <div><label for="lv-srv">Serviço</label><select id="lv-srv"><option value="">Qualquer serviço</option>${op(S.servicos, L.srv)}</select></div><div><label for="lv-pro">Profissional</label><select id="lv-pro"><option value="">Toda a equipe</option>${op(S.equipe, L.pro)}</select></div>
-  <div><label for="lv-pi">Intervalo das</label><input id="lv-pi" type="time" value="${L.pi}" aria-describedby="lv-pd"></div><div><label for="lv-pf">até as</label><input id="lv-pf" type="time" value="${L.pf}" aria-describedby="lv-pd"></div>
-  <p class="mut" id="lv-pd">O intervalo é opcional e sai só desta lista. Ele ainda não bloqueia o link de agendamento.</p></div><div id="lv-r" aria-live="polite">${listaLivres()}</div>`;
+  <div class="lv-i"><label for="lv-passo">Intervalo entre os horários</label><select id="lv-passo" aria-describedby="lv-pd"><option value="srv" ${L.passo === 'srv' ? 'selected' : ''}>O tempo de cada profissional</option>${Array.from({ length: 32 }, (_, i) => (i + 1) * 15).map(m => `<option value="${m}" ${String(m) === L.passo ? 'selected' : ''}>De ${durTxt(m)} em ${durTxt(m)}</option>`).join('')}<option value="livre" ${L.passo === 'livre' ? 'selected' : ''}>Sem intervalo (tempo corrido)</option></select></div>
+  <p class="mut" id="lv-pd">A conta vai da hora em que cada profissional começa até a hora em que termina, e recomeça depois de cada atendimento marcado.</p></div><div id="lv-r" aria-live="polite">${listaLivres()}</div>`;
+}
+// horários de cada pessoa em cada dia: [começo, fim do tempo livre]; null = folga
+function dadosLivres() {
+  const L = ui.livres, max = addD(today(), 179), de = !L.de || L.de < today() ? today() : L.de > max ? max : L.de, pedido = !L.ate || L.ate < de ? de : L.ate;
+  const ate = [pedido, addD(de, LV_DIAS - 1), max].sort()[0], dias = []; for (let x = de; x <= ate; x = addD(x, 1)) dias.push(x);
+  const gente = S.equipe.filter(p => (!L.pro || p.id === L.pro) && (!L.srv || fazServico(p.id, L.srv))).map(p => {
+    const min = L.srv ? durSrv(p.id, L.srv) : Math.min(...S.servicos.filter(s => fazServico(p.id, s.id)).map(s => durSrv(p.id, s.id)), 720), fixo = +L.passo || 0;
+    const passo = fixo || min, cabe = L.srv ? min : passo;   // sem serviço escolhido, o próprio intervalo precisa caber
+    return { p, min, passo, dias: dias.map(x => {
+      if (!trabalha(p.id, x)) return { x, l: null };
+      const l = []; for (let [i, j] of livresDe(p.id, x)) {
+        if (L.passo === 'livre') { if (j - i >= min) l.push([i, j]); continue; }
+        if (x === today() && i % 30 && i - nowMin() <= 5) i = Math.ceil(i / 30) * 30;   // hoje, a contagem não começa em hora quebrada
+        for (; i + cabe <= j; i += passo) l.push([i, j]);
+      }
+      return { x, l };
+    }) };
+  });
+  return { de, ate, cortou: ate < pedido, corrido: L.passo === 'livre', gente, tem: gente.some(g => g.dias.some(d => d.l?.length)) };
 }
 function listaLivres() {
-  const L = ui.livres, max = addD(today(), 179), de = !L.de || L.de < today() ? today() : L.de > max ? max : L.de, pedido = !L.ate || L.ate < de ? de : L.ate, lim = addD(de, LV_DIAS - 1);
-  const ate = [pedido, lim, max].sort()[0], dias = []; for (let x = de; x <= ate; x = addD(x, 1)) dias.push(x);
-  const nd = x => `${DOW[parse(x).getDay()]}, ${dBR(x)}`, temP = L.pi && L.pf, pausa = temP && tm(L.pf) > tm(L.pi) ? [tm(L.pi), tm(L.pf)] : null;
-  const gente = S.equipe.filter(p => (!L.pro || p.id === L.pro) && (!L.srv || fazServico(p.id, L.srv)));
-  const aviso = (temP && !pausa ? '<p class="mut" role="alert">O fim do intervalo precisa ser depois do começo.</p>' : '') + (ate < pedido ? `<p class="mut">A lista mostra até ${dBR(ate)}: no máximo ${LV_DIAS} dias por vez e 6 meses à frente.</p>` : '');
-  if (!gente.length) return aviso + '<div class="box"><p style="margin:0">Ninguém da equipe selecionada faz este serviço.</p></div>';
-  return `<p class="mut">${de === ate ? nd(de) : `${nd(de)} a ${nd(ate)}`}. Toque em um período para marcar.</p>${aviso}<div class="agc">${gente.map(p => {
-    const meus = S.servicos.filter(s => fazServico(p.id, s.id)), min = L.srv ? durSrv(p.id, L.srv) : Math.min(...meus.map(s => durSrv(p.id, s.id)), 720);
-    return `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)}</b><p class="mut lv-t">${L.srv ? `${esc(byId('servicos', L.srv).nome)} leva ${durTxt(min)}` : `Serviço mais rápido: ${durTxt(min)}`}</p>${dias.map(x => {
-      const l = trabalha(p.id, x) ? livresDe(p.id, x, pausa).filter(([i, j]) => j - i >= min) : null;
-      return `<div class="lv-d">${dias.length > 1 ? `<b>${nd(x)}</b>` : ''}${l?.length ? `<div class="lv-h">${l.map(([i, j]) => `<button class="btn s" data-act="livre" data-id="${p.id}|${x}|${hm(i)}|${hm(j)}" aria-label="Marcar com ${esc(p.nome)}, ${nd(x)}, livre das ${hm(i)} às ${hm(j)}">${hm(i)} às ${hm(j)} <span class="mut">${durTxt(j - i)}</span></button>`).join('')}</div>` : `<span class="mut">${l ? 'Sem tempo livre' : 'Folga'}</span>`}</div>`;
-    }).join('')}</div>`;
-  }).join('')}</div>`;
+  const L = ui.livres, D = dadosLivres(), nd = x => `${DOW[parse(x).getDay()]}, ${dBR(x)}`, um = D.de === D.ate;
+  const aviso = D.cortou ? `<p class="mut">A lista mostra até ${dBR(D.ate)}: no máximo ${LV_DIAS} dias por vez e 6 meses à frente.</p>` : '';
+  if (!D.gente.length) return aviso + '<div class="box"><p style="margin:0">Ninguém da equipe selecionada faz este serviço.</p></div>';
+  return `<div class="lv-c"><p class="mut">${um ? nd(D.de) : `${nd(D.de)} a ${nd(D.ate)}`}. Toque em um horário para marcar.</p>${D.tem ? '<button class="btn p" data-act="livimg">Gerar imagem</button>' : ''}</div>${aviso}<div class="agc">${D.gente.map(({ p, min, passo, dias }) => `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)}</b><p class="mut lv-t">${L.srv ? `${esc(byId('servicos', L.srv).nome)} leva ${durTxt(min)}` : D.corrido ? `Serviço mais rápido: ${durTxt(min)}` : `De ${durTxt(passo)} em ${durTxt(passo)}`}</p>${dias.map(({ x, l }) => `<div class="lv-d">${um ? '' : `<b>${nd(x)}</b>`}${l?.length ? `<div class="lv-h">${l.map(([i, j]) => `<button class="btn s" data-act="livre" data-id="${p.id}|${x}|${hm(i)}|${hm(j)}" aria-label="Marcar com ${esc(p.nome)}, ${nd(x)}, ${D.corrido ? `livre das ${hm(i)} às ${hm(j)}` : `às ${hm(i)}`}">${D.corrido ? `${hm(i)} às ${hm(j)} <span class="mut">${durTxt(j - i)}</span>` : hm(i)}</button>`).join('')}</div>` : `<span class="mut">${l ? 'Sem horário livre' : 'Folga'}</span>`}</div>`).join('')}</div>`).join('')}</div>`;
+}
+// imagem com os horários para mandar à cliente: sem preço e sem nome de quem já marcou
+async function imagemLivres() {
+  const D = dadosLivres(), L = ui.livres, W = 1080, M = 64, LIM = 4600, INK = '#1c1917', MUT = '#57534e', F = '"Hanken Grotesk",system-ui,sans-serif';
+  const gente = D.gente.map(g => ({ ...g, dias: g.dias.filter(d => d.l?.length) })).filter(g => g.dias.length);
+  if (!gente.length) throw new Error('Não há horário livre neste período.');
+  await Promise.all(['400', '600', '700', '800'].map(w => document.fonts.load(`${w} 40px "Hanken Grotesk"`))).catch(() => {});
+  const logo = S.biz.logo ? await fetch(S.biz.logo, { cache: 'reload' }).then(x => x.ok ? x.blob() : null).then(b => b && createImageBitmap(b)).catch(() => null) : null;
+  const cols = D.corrido ? 3 : 4, gap = 18, pw = (W - 2 * M - 48 - gap * (cols - 1)) / cols, ph = 82, linhas = d => Math.ceil(d.l.length / cols), hDia = d => 76 + 24 + linhas(d) * (ph + gap) - gap + 24, varios = gente.length > 1;
+  const sub = [L.srv && byId('servicos', L.srv)?.nome, !varios && `com ${gente[0].p.nome}`].filter(Boolean).join(' '), topo = 360 + (sub ? 56 : 0);
+  const H = topo + gente.reduce((t, g) => t + (varios ? 84 : 0) + g.dias.reduce((n, d) => n + hDia(d) + 24, 0) + (varios ? 16 : 0), 0) + 150;
+  if (H > LIM) throw new Error('São muitos horários para uma imagem só. Escolha menos dias ou um profissional só.');
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const cx = (x, y, w, h, raio, cor, borda) => { c.beginPath(); c.roundRect(x, y, w, h, raio); if (cor) { c.fillStyle = cor; c.fill(); } if (borda) { c.strokeStyle = borda; c.lineWidth = 2; c.stroke(); } };
+  const tx = (t, x, y, peso, tam, cor, larg, al = 'left') => { do c.font = `${peso} ${tam}px ${F}`; while (larg && c.measureText(t).width > larg && (tam -= 2) > 20); c.fillStyle = cor; c.textAlign = al; c.textBaseline = 'middle'; c.fillText(t, x, y, larg || undefined); };
+  c.fillStyle = '#f6f5f3'; c.fillRect(0, 0, W, H);
+  c.save(); cx(M, M, 112, 112, 28, '#ff8da1'); if (logo) { c.clip(); c.drawImage(logo, M, M, 112, 112); } else tx(S.biz.nome.trim().charAt(0).toUpperCase(), M + 56, M + 60, 800, 60, INK, 0, 'center'); c.restore();
+  tx(S.biz.nome, M + 140, M + 58, 700, 42, INK, W - 2 * M - 140);
+  tx('Horários disponíveis', M, 262, 800, 84, INK, W - 2 * M);
+  if (sub) tx(sub, M, 344, 600, 40, MUT, W - 2 * M);
+  let y = topo - 24;
+  for (const g of gente) {
+    if (varios) { tx(g.p.nome, M, y + 34, 700, 46, INK, W - 2 * M); y += 84; }
+    for (const d of g.dias) {
+      const h = hDia(d); cx(M, y, W - 2 * M, h, 32, '#fff', '#e7e5e4'); cx(M, y, W - 2 * M, 76, [32, 32, 0, 0], '#ff8da1');
+      const n = DOWL[parse(d.x).getDay()]; tx(`${n[0].toUpperCase()}${n.slice(1)}, ${parse(d.x).getDate()} de ${MES[parse(d.x).getMonth()].toLowerCase()}`, M + 28, y + 40, 700, 38, INK, W - 2 * M - 56);
+      d.l.forEach(([i, j], k) => { const px = M + 24 + (k % cols) * (pw + gap), py = y + 100 + Math.floor(k / cols) * (ph + gap); cx(px, py, pw, ph, 41, '#f6f5f3', '#d6d3d1'); tx(D.corrido ? `${hm(i)} às ${hm(j)}` : hm(i), px + pw / 2, py + ph / 2 + 2, 700, D.corrido ? 34 : 42, INK, pw - 24, 'center'); });
+      y += h + 24;
+    }
+    if (varios) y += 16;
+  }
+  tx('Responda esta mensagem para marcar o seu.', M, H - 112, 600, 36, INK, W - 2 * M);
+  const ag = local(new Date().toISOString()); tx(`Horários livres em ${dBR(ag.data)} às ${ag.hora}. Podem mudar.`, M, H - 62, 400, 30, MUT, W - 2 * M);
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('Não deu para gerar a imagem. Tente de novo.')), 'image/png'));
+}
+const arqLivres = () => new File([ui.livImg], `horarios-${today()}.png`, { type: 'image/png' });
+function mLivImg() {
+  if (ui.livUrl) URL.revokeObjectURL(ui.livUrl); ui.livUrl = URL.createObjectURL(ui.livImg);
+  const toque = matchMedia('(pointer:coarse)').matches, manda = toque && navigator.canShare?.({ files: [arqLivres()] }), copia = !manda && !!(window.ClipboardItem && navigator.clipboard?.write);
+  modal(`<h2>Horários para enviar</h2><p class="mut" style="margin-top:-6px">${manda ? 'Toque em Enviar e escolha o WhatsApp.' : copia ? 'Copie e cole na conversa do WhatsApp, ou baixe o arquivo.' : 'Baixe a imagem e envie pelo WhatsApp.'}</p><img class="lv-img" src="${ui.livUrl}" alt="Imagem com os horários livres mostrados na lista"><div class="acts" style="margin-top:16px"><button class="btn" data-act="close">Voltar</button><a class="btn${manda || copia ? '' : ' p'}" href="${ui.livUrl}" download="horarios-${today()}.png">Baixar</a>${manda ? '<button class="btn p" data-act="livenvia">Enviar</button>' : copia ? '<button class="btn p" data-act="livcopia">Copiar imagem</button>' : ''}</div>`);
 }
 // só a lista é refeita: refazer os campos atrapalharia quem está digitando a data
 function mudaLivres(t) {
-  const L = ui.livres, k = { 'lv-de': 'de', 'lv-ate': 'ate', 'lv-srv': 'srv', 'lv-pro': 'pro', 'lv-pi': 'pi', 'lv-pf': 'pf' }[t.id]; if (!L || !k) return;
+  const L = ui.livres, k = { 'lv-de': 'de', 'lv-ate': 'ate', 'lv-srv': 'srv', 'lv-pro': 'pro', 'lv-passo': 'passo' }[t.id]; if (!L || !k) return;
   L[k] = t.value; if (k === 'de' && L.de > L.ate) { L.ate = L.de; $('#lv-ate').value = L.de; }
   $('#lv-r').innerHTML = listaLivres();
 }
@@ -1518,6 +1567,9 @@ const A = {
   close,
   meunovo: () => mMeuAg(),
   novo: () => mAg(), edit: id => mAg(id),
+  async livimg() { if (ui.livGera) return; ui.livGera = true; try { ui.livImg = await imagemLivres(); mLivImg(); } catch (e) { toast(erroMsg(e), { erro: true }); } finally { ui.livGera = false; } },
+  async livenvia() { try { await navigator.share({ files: [arqLivres()] }); } catch (e) { if (e.name !== 'AbortError') toast('Não deu para enviar por aqui. Toque em Baixar.', { erro: true }); } },
+  async livcopia() { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': ui.livImg })]); toast('Imagem copiada. Cole na conversa.'); } catch (e) { toast('Não deu para copiar. Toque em Baixar.', { erro: true }); } },
   livre(x) { const [pro, data, hora, ate] = x.split('|'), L = ui.livres, s = S.servicos.filter(y => fazServico(pro, y.id)), cabem = s.find(y => tm(hora) + durSrv(pro, y.id) <= tm(ate)); mAg(null, { pro, data, hora, srv: L.srv || (cabem || s[0])?.id }); },
   async done(id) { if (await q(db.from('agendamentos').update({ status: 'concluido', pago: false }).eq('id', id))) { await recarregar(); mComanda(id); toast('Atendimento concluído: comanda aberta'); } },
   comanda: id => mComanda(id),
