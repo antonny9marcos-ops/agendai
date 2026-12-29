@@ -388,7 +388,7 @@ const diaTxt = d => { const q = quando(d); return q === 'hoje' || q === 'amanhã
 const varsBase = c => ({ nome: primeiro(c), negocio: S.biz.nome, link: linkPublico(), cartao: S.biz.fid.ativa && c?.token ? linkCartao(c) : '', fidelidade: '', servico: '', dia: '', hora: '', profissional: '', sinal: '', prazo: '' });
 const varsAg = a => { const c = byId('clientes', a.cli); return { ...varsBase(c), servico: byId('servicos', a.srv)?.nome || 'atendimento', dia: diaTxt(a.data), hora: a.hora, profissional: byId('equipe', a.pro)?.nome || '' }; };
 const ateTxt = iso => { if (!iso) return ''; const l = local(iso); return `${quando(l.data)} às ${l.hora}`; };
-const msgSinal = a => preencher(modelo('sinal'), { ...varsAg(a), sinal: brl(a.sinal), prazo: ateTxt(a.sinAte) || 'o quanto antes', link: linkSinal(a.id) });
+const msgSinal = a => gestor() && !S.biz.sinal.pix ? `Olá, ${primeiro(byId('clientes', a.cli))}! Seu horário em ${S.biz.nome} está guardado: ${byId('servicos', a.srv)?.nome || 'atendimento'}, ${quando(a.data)} às ${a.hora}. Para confirmar, o sinal é de ${brl(a.sinal)}. Podemos combinar o pagamento por aqui?` : preencher(modelo('sinal'), { ...varsAg(a), sinal: brl(a.sinal), prazo: ateTxt(a.sinAte) || 'o dia do atendimento', link: linkSinal(a.id) });
 const msgLembrete = a => preencher(modelo('lembrete'), varsAg(a));
 const msgAniv = c => preencher(modelo('aniversario'), varsBase(c));
 // cartão fidelidade (contado no servidor, com todo o histórico)
@@ -892,10 +892,52 @@ function boxCaixa() {
   ${c.abertas.length ? `<p class="mut nota">${c.abertas.length} comanda${c.abertas.length > 1 ? 's' : ''} deste dia ainda em aberto: ${brl(c.abertas.reduce((t, a) => t + saldo(a), 0))}.</p>` : ''}
   <p class="mut nota">Confira com a gaveta e a maquininha no fim do dia. Pagamentos em partes entram no dia em que foram recebidos.</p></div>`;
 }
+// Horários livres de cada profissional: períodos corridos, sem fatiar de tantos em tantos minutos
+function livresDe(pro, data, pausa) {
+  const h = horaPro(pro), f = tm(h.fecha), out = [];
+  let m = Math.max(tm(h.abre), data === today() ? Math.ceil((nowMin() + 1) / 5) * 5 : 0);
+  const oc = S.ags.filter(a => a.pro === pro && a.data === data && a.status !== 'cancelado').map(a => [tm(a.hora), tm(a.hora) + durDe(a)]);
+  if (pausa) oc.push(pausa);
+  for (const [i, j] of oc.sort((x, y) => x[0] - y[0])) { if (Math.min(i, f) > m) out.push([m, Math.min(i, f)]); m = Math.max(m, j); }
+  if (f > m) out.push([m, f]);
+  return out;
+}
+const LV_DIAS = 62;
+function boxLivres() {
+  const L = ui.livres ||= { de: ui.dia < today() ? today() : ui.dia, ate: ui.dia < today() ? today() : ui.dia, srv: '', pro: '', pi: '', pf: '' }, max = addD(today(), 179);
+  if (L.srv && !byId('servicos', L.srv)) L.srv = ''; if (L.pro && !byId('equipe', L.pro)) L.pro = '';
+  const op = (l, v) => l.map(x => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+  return `<div class="box lv-f"><div><label for="lv-de">De</label><input id="lv-de" type="date" value="${L.de}" min="${today()}" max="${max}"></div><div><label for="lv-ate">Até</label><input id="lv-ate" type="date" value="${L.ate}" min="${today()}" max="${max}"></div>
+  <div><label for="lv-srv">Serviço</label><select id="lv-srv"><option value="">Qualquer serviço</option>${op(S.servicos, L.srv)}</select></div><div><label for="lv-pro">Profissional</label><select id="lv-pro"><option value="">Toda a equipe</option>${op(S.equipe, L.pro)}</select></div>
+  <div><label for="lv-pi">Intervalo das</label><input id="lv-pi" type="time" value="${L.pi}" aria-describedby="lv-pd"></div><div><label for="lv-pf">até as</label><input id="lv-pf" type="time" value="${L.pf}" aria-describedby="lv-pd"></div>
+  <p class="mut" id="lv-pd">O intervalo é opcional e sai só desta lista. Ele ainda não bloqueia o link de agendamento.</p></div><div id="lv-r" aria-live="polite">${listaLivres()}</div>`;
+}
+function listaLivres() {
+  const L = ui.livres, max = addD(today(), 179), de = !L.de || L.de < today() ? today() : L.de > max ? max : L.de, pedido = !L.ate || L.ate < de ? de : L.ate, lim = addD(de, LV_DIAS - 1);
+  const ate = [pedido, lim, max].sort()[0], dias = []; for (let x = de; x <= ate; x = addD(x, 1)) dias.push(x);
+  const nd = x => `${DOW[parse(x).getDay()]}, ${dBR(x)}`, temP = L.pi && L.pf, pausa = temP && tm(L.pf) > tm(L.pi) ? [tm(L.pi), tm(L.pf)] : null;
+  const gente = S.equipe.filter(p => (!L.pro || p.id === L.pro) && (!L.srv || fazServico(p.id, L.srv)));
+  const aviso = (temP && !pausa ? '<p class="mut" role="alert">O fim do intervalo precisa ser depois do começo.</p>' : '') + (ate < pedido ? `<p class="mut">A lista mostra até ${dBR(ate)}: no máximo ${LV_DIAS} dias por vez e 6 meses à frente.</p>` : '');
+  if (!gente.length) return aviso + '<div class="box"><p style="margin:0">Ninguém da equipe selecionada faz este serviço.</p></div>';
+  return `<p class="mut">${de === ate ? nd(de) : `${nd(de)} a ${nd(ate)}`}. Toque em um período para marcar.</p>${aviso}<div class="agc">${gente.map(p => {
+    const meus = S.servicos.filter(s => fazServico(p.id, s.id)), min = L.srv ? durSrv(p.id, L.srv) : Math.min(...meus.map(s => durSrv(p.id, s.id)), 720);
+    return `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)}</b><p class="mut lv-t">${L.srv ? `${esc(byId('servicos', L.srv).nome)} leva ${durTxt(min)}` : `Serviço mais rápido: ${durTxt(min)}`}</p>${dias.map(x => {
+      const l = trabalha(p.id, x) ? livresDe(p.id, x, pausa).filter(([i, j]) => j - i >= min) : null;
+      return `<div class="lv-d">${dias.length > 1 ? `<b>${nd(x)}</b>` : ''}${l?.length ? `<div class="lv-h">${l.map(([i, j]) => `<button class="btn s" data-act="livre" data-id="${p.id}|${x}|${hm(i)}|${hm(j)}" aria-label="Marcar com ${esc(p.nome)}, ${nd(x)}, livre das ${hm(i)} às ${hm(j)}">${hm(i)} às ${hm(j)} <span class="mut">${durTxt(j - i)}</span></button>`).join('')}</div>` : `<span class="mut">${l ? 'Sem tempo livre' : 'Folga'}</span>`}</div>`;
+    }).join('')}</div>`;
+  }).join('')}</div>`;
+}
+// só a lista é refeita: refazer os campos atrapalharia quem está digitando a data
+function mudaLivres(t) {
+  const L = ui.livres, k = { 'lv-de': 'de', 'lv-ate': 'ate', 'lv-srv': 'srv', 'lv-pro': 'pro', 'lv-pi': 'pi', 'lv-pf': 'pf' }[t.id]; if (!L || !k) return;
+  L[k] = t.value; if (k === 'de' && L.de > L.ate) { L.ate = L.de; $('#lv-ate').value = L.de; }
+  $('#lv-r').innerHTML = listaLivres();
+}
 function vAgenda() {
   const d = ui.dia, dt = parse(d);
-  const ctl = `<div class="ctl agctl"><span class="grp nav-dia"><button class="btn s" data-act="dia" data-id="-1" aria-label="Dia anterior">${ICO.esq}</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo dia">${ICO.dir}</button><button class="btn s" data-act="hoje">Hoje</button></span><span class="grp"><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button></span><button class="btn s ico" data-act="atualizar" aria-label="Atualizar agenda" title="Atualizar agenda">${ICO.atualizar}</button></span>${gestor() ? '<span class="grp acoes"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></span>' : S.meusServ.length ? '<span class="grp acoes">' + (S.catalogo.length ? '<button class="btn" data-act="balcao">Nova comanda</button>' : '') + '<button class="btn p" data-act="meunovo">Novo horário</button></span>' : ''}</div>`;
+  const ctl = `<div class="ctl agctl"><span class="grp nav-dia"${ui.modo === 'livres' ? ' hidden' : ''}><button class="btn s" data-act="dia" data-id="-1" aria-label="Dia anterior">${ICO.esq}</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo dia">${ICO.dir}</button><button class="btn s" data-act="hoje">Hoje</button></span><span class="grp"><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button>${gestor() ? `<button class="${ui.modo === 'livres' ? 'on' : ''}" aria-pressed="${ui.modo === 'livres'}" data-act="modo" data-id="livres">Livres</button>` : ''}</span><button class="btn s ico" data-act="atualizar" aria-label="Atualizar agenda" title="Atualizar agenda">${ICO.atualizar}</button></span>${gestor() ? '<span class="grp acoes"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></span>' : S.meusServ.length ? '<span class="grp acoes">' + (S.catalogo.length ? '<button class="btn" data-act="balcao">Nova comanda</button>' : '') + '<button class="btn p" data-act="meunovo">Novo horário</button></span>' : ''}</div>`;
   if (!gestor() && !S.meuPro) return head('Minha agenda') + '<div class="box"><p style="margin:0">Seu acesso ainda não está ligado a um profissional. Fale com o administrador.</p></div>';
+  if (ui.modo === 'livres' && gestor()) return head('Agenda', ctl) + boxLivres();
   let body;
   if (ui.modo === 'dia') {
     body = `<p class="mut" style="margin-top:-8px">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]}</p><div class="agc">${S.equipe.map(p => { const as = S.ags.filter(a => a.data === d && a.pro === p.id).sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)} <span class="mut" style="font-weight:400">· ${((n) => n === 1 ? '1 horário' : n + ' horários')(as.filter(a => a.status !== 'cancelado').length)}</span></b>${as.length ? as.map(agCard).join('') : `<p class="mut" style="font-size:14px">${trabalha(p.id, d) ? 'Agenda livre' : 'Folga neste dia'}</p>`}</div>`; }).join('')}</div>`;
@@ -983,7 +1025,7 @@ function boxFid() {
 const PRAZOS_SINAL = [[60, '1 hora'], [120, '2 horas'], [240, '4 horas'], [480, '8 horas'], [720, '12 horas'], [1440, '24 horas']], DEVOLVE = [[12, '12 horas antes'], [24, '24 horas antes'], [48, '48 horas antes'], [0, 'Não devolvo']];
 function boxSinal() {
   const x = S.biz.sinal, op = (l, v, u) => (l.some(([k]) => k === v) ? l : [...l, [v, u]]).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
-  return `<div class="box" id="aj-sinal"><h3 tabindex="-1">Sinal para marcar</h3><p class="mut" style="margin-top:0">O ${seg().cli.toLowerCase()} escolhe o horário e paga uma parte por Pix, direto na sua conta. Você confere no banco e toca em "Sinal recebido". Sem pagar no prazo, o horário volta a ficar livre.</p>
+  return `<div class="box" id="aj-sinal"><h3 tabindex="-1">Sinal para marcar</h3><p class="mut" style="margin-top:0">O ${seg().cli.toLowerCase()} escolhe o horário e paga uma parte por Pix, direto na sua conta. Você confere no banco e toca em "Sinal recebido". Sem pagar no prazo, o horário volta a ficar livre. Mesmo com esta opção desligada, você pode anotar um sinal dentro de cada agendamento.</p>
   <form data-form="sinalcfg"><label class="chk"><input type="checkbox" name="ativo" ${x.ativo ? 'checked' : ''}> <span>Pedir sinal para marcar</span></label>
   <div class="grid2"><div><label for="si-pct">Quanto pedir (% do valor)</label><input id="si-pct" name="pct" type="number" min="1" max="100" required inputmode="numeric" value="${x.pct}"></div><div><label for="si-pix">Sua chave Pix</label><input id="si-pix" name="pix" maxlength="140" autocomplete="off" value="${esc(x.pix)}" aria-describedby="si-pd"></div>
   <div><label for="si-prazo">Prazo para pagar</label><select id="si-prazo" name="prazo">${op(PRAZOS_SINAL, x.prazo, durTxt(x.prazo))}</select></div><div><label for="si-dev">Devolver se a pessoa cancelar até</label><select id="si-dev" name="devolve">${op(DEVOLVE, x.devolve, x.devolve + ' horas antes')}</select></div></div>
@@ -1198,17 +1240,20 @@ async function preencherFid(c) {
 }
 const foot = (del, rotulo = 'Excluir') => `<div class="acts">${del ? `<button type="button" class="btn perigo" data-act="${del}" style="margin-right:auto">${rotulo}</button>` : ''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Salvar</button></div>`;
 
-function mAg(id) {
-  const a = id ? byId('ags', id) : null, d = a || { data: ui.dia < today() ? today() : ui.dia, pro: S.equipe[0]?.id, srv: S.servicos[0]?.id, cli: '' };
+function mAg(id, pre) {
+  const a = id ? byId('ags', id) : null, d = a || { data: ui.dia < today() ? today() : ui.dia, pro: S.equipe[0]?.id, srv: S.servicos[0]?.id, cli: '', ...pre };
   if (!S.servicos.length || !S.equipe.length) { toast('Cadastre pelo menos um serviço e um profissional'); return; }
-  const pedeSin = a ? sinPend(a) || (S.biz.sinal.ativo && !a.sinEm) : S.biz.sinal.ativo;
+  const sin = sinDe(a);
   modal(`<h2>${a ? 'Editar agendamento' : 'Novo agendamento'}</h2><form data-form="ag" data-id="${a?.id || ''}">
   <label for="a-cli">${seg().cli}</label><select id="a-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()}</option>${S.clientes.map(c => `<option value="${c.id}" ${c.id === d.cli ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
   <div id="a-novo" ${d.cli ? 'hidden' : ''} class="grid2"><div><label for="a-nn">Nome</label><input id="a-nn" name="nn"></div><div><label for="a-nt">WhatsApp</label><input id="a-nt" name="nt" inputmode="tel"></div></div>
   <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
-  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div>${pedeSin ? `<div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div>` : ''}</div>${pedeSin ? `<p class="mut" id="a-sinfo" style="font-size:13px;margin:8px 0 0">O horário fica guardado por ${durTxt(S.biz.sinal.prazo)} esperando o sinal. Para confirmar sem sinal, deixe o campo vazio.</p>` : ''}<p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
-  poeValor(a ? base(a) : null); if (a && pedeSin) $('#a-sinal').value = a.sinal ? a.sinal.toFixed(2) : ''; if (a) $('#mbox form').dataset.sinfixo = '1';
-  fillHoras(a?.hora, a?.id);
+  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div><div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div></div>
+  <div id="a-sinp" hidden><label for="a-sinpago">O sinal já foi pago?</label><select id="a-sinpago" name="sinpago"><option value="">Ainda não</option>${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === sin.forma ? 'selected' : ''}>Sim · ${t}</option>`).join('')}</select></div><p class="mut" id="a-sinfo" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${a ? '' : `<p class="mut" style="font-size:13px;margin:8px 0 0">A pessoa já foi atendida e não estava na agenda? <button type="button" class="lnk" data-act="balcao">Registrar atendimento</button></p>`}${foot()}</form>`);
+  if (a || !S.biz.sinal.ativo) $('#mbox form').dataset.sinfixo = '1';   // só acompanha a % quando o negócio pede sinal
+  if (sin.valor) $('#a-sinal').value = sin.valor.toFixed(2);
+  poeValor(a ? base(a) : null);
+  fillHoras(d.hora, a?.id);
 }
 // funcionário marca na própria agenda: digita o nome e o WhatsApp (não vê a lista de clientes nem os preços)
 function mMeuAg() {
@@ -1228,13 +1273,39 @@ function fillMeuAg() {
 // valor do agendamento: começa no preço de quem atende e o administrador pode combinar outro
 function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); poeSinal(); }
 // o sinal acompanha o valor até alguém digitar outro
-function poeSinal() { const f = $('#mbox form'), c = f?.elements.sinal; if (!c || f.dataset.sinfixo) return; const x = r2((+f.elements.valor.value || 0) * S.biz.sinal.pct / 100); c.value = x ? x.toFixed(2) : ''; }
-function fillHoras(keep, ign) {
+function poeSinal() {
+  const f = $('#mbox form'), c = f?.elements.sinal; if (!c || !f.elements.sinpago) return;
+  if (!f.dataset.sinfixo) { const x = r2((+f.elements.valor.value || 0) * S.biz.sinal.pct / 100); c.value = x ? x.toFixed(2) : ''; }
+  const v = r2(c.value), pago = f.elements.sinpago.value, a = byId('ags', f.dataset.id), falta = r2((+f.elements.valor.value || 0) - v);
+  $('#a-sinp').hidden = !(v > 0);
+  $('#a-sinfo').textContent = !(v > 0) ? 'Se a pessoa não vai pagar sinal, deixe o campo vazio.'
+    : pago ? `O horário fica confirmado.${falta > 0 ? ` Falta receber ${brl(falta)} no atendimento.` : ''}`
+    : a && sinPend(a) && a.sinAv ? 'A pessoa disse que pagou. Confira no app do seu banco.'
+    : a && sinPend(a) && a.sinAte ? `Sem pagar até ${ateTxt(a.sinAte)}, o horário volta a ficar livre.`
+    : S.biz.sinal.ativo && !(a && sinPend(a)) ? `O horário fica guardado por ${durTxt(S.biz.sinal.prazo)}. Sem pagar, volta a ficar livre.`
+    : 'O horário fica guardado, sem prazo para pagar. Quando o dinheiro entrar, marque aqui como pago.';
+}
+// sinal que vale hoje no horário (o devolvido não conta) e como foi pago; forma vazia = ainda não pagou
+const sinDe = a => ({ valor: a && !a.sinDev ? +a.sinal || 0 : 0, forma: a && sinRec(a) ? a.sinForma : '' });
+// o que muda no banco quando o sinal é editado no agendamento; nada, se ficou igual
+function mudaSinal(old, valor, forma) {
+  const antes = sinDe(old), agora = new Date().toISOString(); if (!valor) forma = '';
+  if (valor === antes.valor && forma === antes.forma) return {};
+  if (!valor) return { sinal: 0 };   // o banco limpa o resto
+  const u = { sinal: valor };
+  if (forma !== antes.forma) Object.assign(u, forma ? { sinal_forma: forma, sinal_em: antes.forma ? old.sinEm : agora } : { sinal_em: null });
+  if (old?.sinDev || (antes.forma && !forma)) Object.assign(u, { sinal_devolvido_em: null, sinal_avisado_em: null, sinal_ate: null });   // recomeça: o prazo antigo pode já ter passado
+  if (antes.valor && valor !== antes.valor) Object.assign(u, { sinal_mudou_em: agora, sinal_mudou_por: byId('equipe', S.meuPro)?.nome || 'Administrador' });
+  return u;
+}
+// a hora escolhida ainda serve depois de trocar serviço, profissional ou dia?
+const cabe = (data, pro, hora, dur, ign) => { const h = horaPro(pro), m = tm(hora); return trabalha(pro, data) && m >= tm(h.abre) && m + dur <= tm(h.fecha) && (data !== today() || m > nowMin()) && !busy(data, pro, m, dur, ign); };
+function fillHoras(keep, ign, perdeu) {
   const f = $('#mbox form'); if (!f) return; const l = fazServico(f.pro.value, f.srv.value) ? slots(f.data.value, f.pro.value, durSrv(f.pro.value, f.srv.value), ign) : [];
   const inf = $('#a-info'); if (inf) inf.textContent = fazServico(f.pro.value, f.srv.value) ? `Preço normal com ${byId('equipe', f.pro.value)?.nome.split(' ')[0]}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min. Mudar o valor aqui vale só para este horário.` : '';
   if (keep && !l.includes(keep)) l.unshift(keep);
   const motivo = !fazServico(f.pro.value, f.srv.value) ? 'Este profissional não faz este serviço' : !trabalha(f.pro.value, f.data.value) ? 'Folga do profissional neste dia' : 'Sem horários livres';
-  f.hora.innerHTML = l.length ? l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`;
+  f.hora.innerHTML = l.length ? (perdeu ? '<option value="">Escolha o horário</option>' : '') + l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`;
 }
 function mCli(id) {
   const c = id ? byId('clientes', id) : { nome: '', tel: '', nasc: '', ficha: '', notas: '' }, s = id ? cliStats(c) : null;
@@ -1338,13 +1409,16 @@ function mBalcao() {
   const g = gestor(), servs = g ? S.servicos : S.meusServ;
   if (!servs.length || !S.equipe.length) { toast('Cadastre pelo menos um serviço e um profissional'); return; }
   const agora = nowMin() - nowMin() % 5, pro = S.meuPro || S.equipe[0].id;
-  modal(`<h2>Nova comanda</h2><p class="mut" style="margin-top:-6px">Para quem chegou sem horário marcado. A comanda abre agora e fica em aberto até receber.</p><form data-form="balcao">
+  modal(`<h2>Nova comanda</h2><p class="mut" style="margin-top:-6px">${g ? 'Para quem foi atendido sem horário marcado, hoje ou em outro dia. A comanda fica em aberto até receber.' : 'Para quem chegou sem horário marcado. A comanda abre agora e fica em aberto até receber.'}</p><form data-form="balcao">
   ${g ? `<label for="b-cli">${seg().cli}</label><select id="b-cli" name="cli"><option value="">+ Novo ${seg().cli.toLowerCase()} (ou sem cadastro)</option>${S.clientes.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>` : ''}
   <div id="b-novo" class="grid2"><div><label for="b-nn">Nome <span class="mut" style="font-weight:400">(opcional)</span></label><input id="b-nn" name="nn" placeholder="Deixe vazio para cliente sem cadastro"></div><div><label for="b-nt">WhatsApp <span class="mut" style="font-weight:400">(opcional)</span></label><input id="b-nt" name="nt" inputmode="tel"></div></div>
   <div class="grid2"><div><label for="b-srv">Serviço</label><select id="b-srv" name="srv">${servs.map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></div>${g ? `<div><label for="b-pro">Profissional</label><select id="b-pro" name="pro">${S.equipe.map(x => `<option value="${x.id}" ${x.id === pro ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>` : ''}
-  <div><label for="b-hora">Começou às</label><input id="b-hora" name="hora" type="time" value="${hm(Math.max(0, agora))}" required></div></div>
+  ${g ? `<div><label for="b-data">Dia</label><input id="b-data" name="data" type="date" value="${ui.dia < today() ? ui.dia : today()}" max="${today()}" required></div>` : ''}<div><label for="b-hora">Começou às</label><input id="b-hora" name="hora" type="time" value="${hm(Math.max(0, agora))}" required></div>${g ? `<div><label for="b-fim">Terminou às</label><input id="b-fim" name="fim" type="time" required aria-describedby="b-info"></div>` : ''}</div>${g ? '<p class="mut" id="b-info" style="font-size:13px;margin:8px 0 0">A hora do fim vem do tempo do serviço. Se terminou antes ou depois, corrija.</p>' : ''}
   <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Abrir comanda</button></div></form>`);
+  poeFim();
 }
+// a hora do fim acompanha o serviço até alguém corrigir
+function poeFim() { const f = $('#mbox form[data-form=balcao]'), c = f?.elements.fim; if (!c || f.dataset.fimfixo || !f.hora.value) return; c.value = hm(Math.min(1439, tm(f.hora.value) + durSrv(f.pro.value, f.srv.value))); }
 const mProd = id => { const x = id ? S.produtos.find(y => y.id === id) : { nome: '', preco: 0 }; if (!gestor()) return; modal(`<h2>${id ? 'Editar' : 'Novo'} produto</h2><form data-form="prod" data-id="${id || ''}"><label for="pd-nome">Nome</label><input id="pd-nome" name="nome" required maxlength="80" value="${esc(x.nome)}" placeholder="Ex.: Shampoo 300 ml"><label for="pd-preco">Preço (R$)</label><input id="pd-preco" name="preco" type="number" min="0" step="0.01" inputmode="decimal" value="${x.preco}">${foot(id ? 'delprod' : '', 'Remover produto')}</form>`); };
 function mAcesso(id) {
   const pr = byId('equipe', id), c = S.convites.find(x => x.pro === id);
@@ -1444,6 +1518,7 @@ const A = {
   close,
   meunovo: () => mMeuAg(),
   novo: () => mAg(), edit: id => mAg(id),
+  livre(x) { const [pro, data, hora, ate] = x.split('|'), L = ui.livres, s = S.servicos.filter(y => fazServico(pro, y.id)), cabem = s.find(y => tm(hora) + durSrv(pro, y.id) <= tm(ate)); mAg(null, { pro, data, hora, srv: L.srv || (cabem || s[0])?.id }); },
   async done(id) { if (await q(db.from('agendamentos').update({ status: 'concluido', pago: false }).eq('id', id))) { await recarregar(); mComanda(id); toast('Atendimento concluído: comanda aberta'); } },
   comanda: id => mComanda(id),
   balcao: () => mBalcao(),
@@ -1740,16 +1815,22 @@ const F = {
       if (!id) return;
       close(); ui.dia = today(); await recarregar(); mComanda(id); toast('Comanda aberta'); return;
     }
-    const s = byId('servicos', v.srv); if (!s || !v.hora) return;
+    const s = byId('servicos', v.srv); if (!s || !v.hora || !v.fim) return;
+    const dia = v.data || today(), a0 = tm(v.hora), dur = tm(v.fim) - a0;
+    if (dia > today() || (dia === today() && a0 > nowMin())) { falha('Essa hora ainda não chegou. Para marcar, use Novo agendamento.', dia > today() ? '[name=data]' : '[name=hora]'); return; }
+    if (dur < 5) { falha('A hora do fim precisa ser depois da hora em que começou', '[name=fim]'); return; }
+    if (dur > 720) { falha('O atendimento pode ter no máximo 12 horas', '[name=fim]'); return; }
+    const bate = S.ags.find(x => x.pro === v.pro && x.data === dia && x.status !== 'cancelado' && a0 < tm(x.hora) + durDe(x) && a0 + dur > tm(x.hora));
+    if (bate) { falha(`${byId('equipe', v.pro)?.nome.split(' ')[0]} já tem ${byId('clientes', bate.cli)?.nome || 'outro atendimento'} das ${bate.hora} às ${hm(tm(bate.hora) + durDe(bate))}. Corrija a hora em que começou ou terminou.`, '[name=fim]'); return; }
     let cli = v.cli;
     if (!cli) {
       const nome = (v.nn || '').trim();
       if (nome) { cli = uuid(); if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome, telefone: digits(v.nt) || null }))) return; }
       else { const av = S.clientes.find(c => c.nome === 'Cliente sem cadastro'); cli = av?.id; if (!cli) { cli = uuid(); if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: 'Cliente sem cadastro' }))) return; } }
     }
-    const id = uuid(), inicio = toISO(today(), v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, s.id) * 60000).toISOString();
+    const id = uuid(), inicio = toISO(dia, v.hora), fim = new Date(new Date(inicio).getTime() + dur * 60000).toISOString();
     if (!await q(db.from('agendamentos').insert({ id, negocio_id: S.biz.id, cliente_id: cli, servico_id: s.id, profissional_id: v.pro, inicio, fim, status: 'concluido', pago: false, origem: 'balcao', valor: precoDe(v.pro, s.id) }))) return;
-    close(); await recarregar(); mComanda(id); toast('Comanda aberta');
+    close(); ui.dia = dia; await recarregar(); mComanda(id); toast('Comanda aberta');
   },
   async prod(v, id) {
     const d = { nome: v.nome.trim().slice(0, 80), preco: Math.max(0, r2(v.preco)) };
@@ -1765,10 +1846,10 @@ const F = {
     }
     if (!v.hora) { falha('Escolha um horário livre', '[name=hora]'); return; }
     const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durSrv(v.pro, v.srv) * 60000).toISOString(), valor = String(v.valor ?? '').trim() === '' ? precoDe(v.pro, v.srv) : Math.max(0, r2(v.valor));
-    const sinal = v.sinal === undefined ? null : Math.max(0, r2(v.sinal));
+    const sinal = Math.max(0, r2(v.sinal)), old = id ? byId('ags', id) : null;
     if (sinal > valor) { falha('O sinal não pode ser maior que o valor do atendimento', '[name=sinal]'); return; }
-    const campos = { ...(sinal === null ? {} : { sinal }), cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado', valor };
-    const old = id ? byId('ags', id) : null, mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
+    const campos = { ...mudaSinal(old, sinal, v.sinpago || ''), cliente_id: cli, servico_id: v.srv, profissional_id: v.pro, inicio, fim, status: 'marcado', valor };
+    const mudou = !id || (old && (old.data !== v.data || old.hora !== v.hora));
     if (id && mudou) Object.assign(campos, { lembrete_em: null, confirmado_em: null });
     const novoId = id || uuid();
     const ok = id ? await q(db.from('agendamentos').update(campos).eq('id', id))
@@ -1779,7 +1860,8 @@ const F = {
     // oferece mandar a confirmação logo em seguida
     const a = byId('ags', novoId), c = a && byId('clientes', a.cli);
     const temZap = digits(c?.tel).length >= 10;
-    if (a && sinPend(a) && temZap && (mudou || !(old && sinPend(old)))) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro(c))} está guardado até ${ateTxt(a.sinAte)}. A mensagem já leva o link com a chave Pix; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: msgSinal(a) });
+    if (a && sinPend(a) && temZap && (mudou || !(old && sinPend(old)))) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro(c))} está guardado${a.sinAte ? ` até ${ateTxt(a.sinAte)}` : ''}. ${S.biz.sinal.pix ? 'A mensagem já leva o link com a chave Pix; ajuste se quiser.' : 'Ajuste a mensagem se quiser e combine como a pessoa vai pagar.'}`, nao: 'Agora não', tel: c.tel, padrao: msgSinal(a) });
+    else if (a && temZap && sinRec(a) && !(old && sinRec(old))) mMsg({ titulo: 'Avisar que está confirmado?', sub: `Sinal recebido. Quer avisar ${esc(primeiro(c))} pelo WhatsApp?`, nao: 'Agora não', tel: c.tel, padrao: `Recebemos o sinal de ${brl(a.sinal)}. ${preencher(modelo('confirmacao'), varsAg(a))}` });
     else if (a && mudou && temZap) mMsg({ titulo: id ? 'Avisar da mudança?' : 'Mandar confirmação?', sub: `${id ? 'Horário reagendado' : 'Agendamento criado'}. Quer avisar ${esc(primeiro(c))} pelo WhatsApp? O texto já está pronto; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: preencher(modelo('confirmacao'), varsAg(a)) });
   },
   async meuag(v) {
@@ -1924,6 +2006,9 @@ document.addEventListener('change', e => {
   else if (t.id === 'caixadia' && t.value) { ui.caixa = t.value; render(); }
   else if (t.id === 'cmd-sel') { $('#cmd-outro').hidden = t.value !== 'outro'; }
   else if (t.id === 'b-cli') { $('#b-novo').hidden = !!t.value; }
+  else if (['b-srv', 'b-pro', 'b-hora'].includes(t.id)) poeFim();
+  else if (t.id === 'b-fim') t.form.dataset.fimfixo = '1';
+  else if (t.id.startsWith('lv-')) mudaLivres(t);
   else if (t.id === 'eqmes' && t.value) { ui.eqMes = t.value; render(); }
   else if (t.id === 'lembdia' && t.value) { ui.lembDia = t.value; render(); }
   else if (t.id === 'o-logo') {
@@ -1942,7 +2027,7 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'm-srv' || t.id === 'm-data') fillMeuAg();
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
-  else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); if (t.id !== 'a-data') poeValor(); fillHoras(null, f.dataset.id || undefined); }
+  else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); if (t.id !== 'a-data') poeValor(); const h = f.hora.value, ign = f.dataset.id || undefined, ok = h && f.data.value && fazServico(f.pro.value, f.srv.value) && cabe(f.data.value, f.pro.value, h, durSrv(f.pro.value, f.srv.value), ign); fillHoras(ok ? h : null, ign, h && !ok); }
 });
 // comanda: atualiza o total e o troco enquanto digita
 document.addEventListener('input', e => {
@@ -1954,7 +2039,7 @@ document.addEventListener('input', e => {
   if (pv && !ui.cmd.editouPag && ui.cmd.pags.length === 1) { pv.value = T.falta ? String(T.falta) : ''; ui.cmd.pags[0].valor = pv.value; T = cmdTotais(); }
   $('#cmd-tot').innerHTML = T.html; const rb = $('#cmd-receber'); if (rb) rb.textContent = T.rec ? `Receber ${brl(Math.min(T.rec, T.falta))}` : T.falta ? 'Receber' : 'Fechar comanda';
 });
-document.addEventListener('input', e => { if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') e.target.form.dataset.sinfixo = '1'; });
+document.addEventListener('input', e => { if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') { e.target.form.dataset.sinfixo = '1'; poeSinal(); } else if (e.target.id === 'a-sinpago') poeSinal(); });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { ui.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) { } } });
 document.addEventListener('focusin', e => { if (e.target.id?.startsWith('mod-')) ui.ta = e.target; });
 addEventListener('hashchange', () => { close(); render(); });
