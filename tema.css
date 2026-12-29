@@ -441,3 +441,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 @media(max-width:1100px){.lv-f{grid-template-columns:repeat(2,minmax(0,1fr))}.lv-i{grid-column:1/-1}}
 /* Novo agendamento: marcar ou registrar */
 .ag-q{display:flex;margin:0 0 4px}.ag-q button{flex:1;min-height:44px}
+/* aviso de versão nova */
+#nova{position:fixed;z-index:40;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 8px 8px 18px;border-radius:999px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 34px rgb(28 25 23/.2);font-size:15px;font-weight:600}
+#nova[hidden]{display:none}#nova .btn{min-height:44px}
+.nova-x{all:unset;cursor:pointer;width:44px;height:44px;text-align:center;border-radius:50%;flex:none}.nova-x:focus-visible{outline:2px solid currentColor}

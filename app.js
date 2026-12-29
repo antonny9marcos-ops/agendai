@@ -1,8 +1,11 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
+const VERSAO = 'agendai-v42';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
+const nVer = v => +String(v).split('-v')[1] || 0;
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -573,6 +576,7 @@ const DICO = {
   financeiro: '<path d="M16 7.5V5H5.5a1.5 1.5 0 0 0 0 3H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5M16 13.5h.1"/>',
   ajustes: '<path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.5" cy="8" r="2.3"/><circle cx="9.5" cy="16" r="2.3"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/>',
+  recarrega: '<path d="M19 12a7 7 0 1 1-2.05-4.95L19 9M19 4.5V9h-4.5"/>',
   trocar: '<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>',
   sair: '<path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M14.5 8l4 4-4 4M18 12H9.5"/>', seta: '<path d="M7 10l5 5 5-5"/>',
   mais: '<path d="M4 7h16M4 12h16M4 17h10"/>', soma: '<path d="M12 5v14M5 12h14"/>',
@@ -653,6 +657,7 @@ function dAnima() {
   estica($('.d-bolha'), '1.32 .8'); desenha('#d-pil .at svg > *');
   $('#view').animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'ease-out' });
 }
+const boxVersao = () => `<div class="box" id="aj-versao"><h3 tabindex="-1">Versão do app</h3><p class="mut" style="margin-top:0">Você está na versão ${nVer(VERSAO)}. Para receber as novidades, toque em Atualizar. Não precisa instalar de novo.</p><div class="acts"><button class="btn" data-act="attapp">Atualizar o app</button></div></div>`;
 function renderDoca(r) {
   const g = gestor(), nav = NAV(), varios = S.lista.length > 1, fixos = g ? ['painel', 'agenda', 'clientes'] : nav.map(([k]) => k);
   const assin = JSON.stringify([S.biz.id, S.papel, nav, varios, linkPublico()]), nova = assin !== DC.assin, trocou = DC.rota !== r;
@@ -661,7 +666,7 @@ function renderDoca(r) {
     DC.assin = assin; const nome = Object.fromEntries(nav), resto = nav.filter(([k]) => !fixos.includes(k));
     const casa = k => `<a href="#${k}" data-ir="${k}" draggable="false" aria-label="${nome[k]}">${dic(k)}<span>${nome[k]}</span></a>`;
     const troca = `data-act="trocarneg"`;
-    $('#doca').innerHTML = `${g ? `<div class="d-veu"></div><div class="d-gav" id="d-gav" inert><div class="d-grade">${resto.map(([k, t], n) => `<a class="d-it" href="#${k}" data-ir="${k}" draggable="false" style="--dn:${n >> 1}">${dic(k)}${t}</a>`).join('')}<a class="d-it" href="${esc(linkPublico())}" target="_blank" rel="noopener" draggable="false" style="--dn:2">${dic('link')}Link de agendamento</a>${varios ? `<button type="button" class="d-it" ${troca} style="--dn:3">${dic('trocar')}Trocar de negócio</button>` : ''}</div></div>
+    $('#doca').innerHTML = `${g ? `<div class="d-veu"></div><div class="d-gav" id="d-gav" inert><div class="d-grade">${resto.map(([k, t], n) => `<a class="d-it" href="#${k}" data-ir="${k}" draggable="false" style="--dn:${n >> 1}">${dic(k)}${t}</a>`).join('')}<a class="d-it" href="${esc(linkPublico())}" target="_blank" rel="noopener" draggable="false" style="--dn:2">${dic('link')}Link de agendamento</a>${varios ? `<button type="button" class="d-it" ${troca} style="--dn:3">${dic('trocar')}Trocar de negócio</button>` : ''}<button type="button" class="d-it" data-act="attapp" style="--dn:3">${dic('recarrega')}Atualizar o app</button></div></div>
     <div class="d-novo" id="d-novo" inert><button type="button" class="d-it" data-act="novo">${dic('agenda')}Novo agendamento</button><button type="button" class="d-it" data-act="balcao">${dic('comanda')}Nova comanda</button></div>` : ''}
     <div class="d-barra"><div class="d-pil${g ? '' : ' solo'}" id="d-pil" style="--dk:${fixos.length + (g || varios ? 1 : 0)}"><div class="d-bolha"></div>${fixos.map(casa).join('')}${g ? '<button type="button" id="d-mais" aria-expanded="false" aria-controls="d-gav"></button>' : varios ? `<button type="button" ${troca} aria-label="Trocar de negócio">${dic('trocar')}<span>Trocar</span></button>` : ''}</div>${g ? `<button type="button" class="d-soma" id="d-soma" aria-expanded="false" aria-controls="d-novo" aria-label="Criar">${dic('soma')}</button>` : ''}</div>`;
     dDesliza($('#d-pil')); if (g) { dPuxa($('#d-pil')); dPuxa($('#d-gav')); }
@@ -705,7 +710,7 @@ function renderSide(r) {
   if (nova) {
     LAT.assin = assin;
     $('#side').innerHTML = `<div class="s-anc"><button type="button" class="s-neg" aria-expanded="false" aria-controls="s-conta" aria-label="${esc(nome)}, opções da conta">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="mono" aria-hidden="true">${esc((nome || '?').trim().charAt(0).toUpperCase())}</span>`}<b>${esc(nome)}</b>${dic('seta')}</button>
-    <div class="s-pop" id="s-conta" inert><p>${g ? `${seg().nome}, plano ${plano().nome}` : PAPEL[S.papel]}</p>${varios ? `<button type="button" class="s-op" data-act="trocarneg">${dic('trocar')}Trocar de negócio</button>` : ''}<button type="button" class="s-op" data-act="sair">${dic('sair')}Sair</button><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div></div>
+    <div class="s-pop" id="s-conta" inert><p>${g ? `${seg().nome}, plano ${plano().nome}` : PAPEL[S.papel]}</p>${varios ? `<button type="button" class="s-op" data-act="trocarneg">${dic('trocar')}Trocar de negócio</button>` : ''}<button type="button" class="s-op" data-act="attapp">${dic('recarrega')}Atualizar o app</button><button type="button" class="s-op" data-act="sair">${dic('sair')}Sair</button><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div></div>
     ${g ? `<div class="s-anc"><button type="button" class="s-criar" aria-expanded="false" aria-controls="s-novo">${dic('soma')}Criar</button><div class="s-pop" id="s-novo" inert><button type="button" class="s-op" data-act="novo">${dic('agenda')}Novo agendamento</button><button type="button" class="s-op" data-act="balcao">${dic('comanda')}Nova comanda</button></div></div>` : ''}
     <nav class="s-pil" aria-label="Telas"><div class="s-bolha"></div>${nav.map(([k, t]) => `<a href="#${k}" data-ir="${k}">${dic(k)}<span>${t}</span></a>`).join('')}</nav>
     ${g ? `<a class="s-link" href="${esc(linkPublico())}" target="_blank" rel="noopener">${dic('link')}Link de agendamento</a>` : ''}`;
@@ -1099,7 +1104,7 @@ function boxModelos() {
 const boxExcluir = () => `<div class="box" id="aj-excluir"><h3 tabindex="-1">Excluir conta</h3><p class="mut" style="margin-top:0">${dono() ? 'Apaga para sempre o seu login, o negócio e todos os dados dele.' : 'Apaga para sempre o seu login. Os atendimentos que você fez continuam com o negócio.'}</p><div class="acts"><button class="btn perigo" data-act="excluirconta">Excluir conta</button></div></div>`;
 function vAjustes() {
   const b = S.biz;
-  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você marca horários na sua agenda, registra o que foi concluído e cuida das comandas dos seus atendimentos: valores, itens, descontos e pagamentos. O administrador vê o que você mudou. O restante fica com ele.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
+  if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você marca horários na sua agenda, registra o que foi concluído e cuida das comandas dos seus atendimentos: valores, itens, descontos e pagamentos. O administrador vê o que você mudou. O restante fica com ele.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxVersao() + boxExcluir();
   const atalhos = [['aj-dados', 'Negócio'], ['aj-sinal', 'Sinal'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ...(S.auto ? [['aj-auto', 'Automático']] : []), ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
   return head('Ajustes') + `<nav class="atalhos" aria-label="Seções de Ajustes">${atalhos.map(([id, t]) => `<button type="button" class="btn s" data-act="irpara" data-id="${id}">${t}</button>`).join('')}</nav><div class="box" id="aj-dados"><h3 tabindex="-1">Dados do negócio</h3>
   <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
@@ -1110,7 +1115,7 @@ function vAjustes() {
   ${boxSinal()}${boxFid()}${boxModelos()}${boxAuto()}
   <div class="box" id="aj-link"><h3 tabindex="-1">Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
   ${dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
-  <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxExcluir();
+  <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxVersao() + boxExcluir();
 }
 
 /* ================= página pública (cliente sem login) ================= */
@@ -1613,7 +1618,8 @@ const A = {
   reabrir: id => upAg(id, { status: 'marcado', pago: false, multa: 0, multa_paga: false, pagamentos: [], gorjeta: 0, pago_em: null, ...(byId('ags', id)?.sinDev ? { sinal_devolvido_em: null } : {}) }),
   dia(n) { ui.dia = addD(ui.dia, ui.modo === 'sem' ? +n * 7 : +n); render(); }, hoje() { ui.dia = today(); render(); },
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
-  atualizar: async () => { await recarregar(); toast('Agenda atualizada'); },
+  atualizar: async () => { veVersao(true); await recarregar(); toast('Agenda atualizada'); },
+  attapp: () => atualizarApp(), novadepois() { ui.novaDepois = ui.nova; $('#nova').hidden = true; },
   cli: id => mCli(id), srv: id => mSrv(id),
   // abre a mensagem para editar antes de enviar
   lemb(id) {
@@ -2111,6 +2117,7 @@ async function aoMudarSessao(session) {
   const r = location.hash.slice(1);
   if (user && conviteParam) history.replaceState(null, '', location.pathname + location.hash);
   if (user && ['entrar', 'cadastro', ''].includes(r)) go('painel'); else render();
+  setTimeout(veVersao, 3000);
 }
 async function iniciar() {
   const slug = new URLSearchParams(location.search).get('agendar');
@@ -2137,4 +2144,30 @@ async function iniciar() {
 }
 iniciar();
 
+/* ================= versão nova =================
+   O app instalado fica aberto por dias. Ele confere o sw.js ao voltar para a tela e oferece atualizar;
+   nunca recarrega sozinho, para não apagar o que a pessoa está digitando. */
+const LS_VER = 'agendai_tentou_versao';
+let verEm = 0;
+async function veVersao(ja) {
+  if (document.hidden || !S || $('#app').hidden || (!ja && Date.now() - verEm < 5 * 60000)) return; verEm = Date.now();
+  try {
+    const r = await fetch('./sw.js', { cache: 'no-store' }), v = r.ok && (await r.text()).match(/CACHE = '(agendai-v\d+)'/)?.[1];
+    if (!v || nVer(v) <= nVer(VERSAO) || ui.novaDepois === v) return;
+    const [tentou, em] = (lsGet(LS_VER) || '').split('|'); if (tentou === v && Date.now() - em < 10 * 60000) return;   // acabou de atualizar: espera antes de avisar outra vez
+    ui.nova = v; $('#nova').innerHTML = '<span>Tem uma versão nova do app.</span><button type="button" class="btn s p" data-act="attapp">Atualizar</button><button type="button" class="nova-x" data-act="novadepois" aria-label="Agora não">✕</button>'; $('#nova').hidden = false;
+  } catch (e) { }   // sem internet: confere na próxima
+}
+// busca os arquivos novos sem usar os guardados e só então recarrega
+async function atualizarApp() {
+  if (atualizarApp.vai) return; atualizarApp.vai = true; toast('Atualizando o app…');
+  try {
+    const signal = AbortSignal.timeout?.(20000), l = await Promise.all([location.pathname + location.search, './index.html', './app.js', './tema.css', './config.js', './vendor/supabase.js', './sw.js'].map(u => fetch(u, { cache: 'reload', signal })));
+    if (l.some(r => !r.ok)) throw new Error('arquivo');
+    const v = (await l.at(-1).text()).match(/CACHE = '(agendai-v\d+)'/)?.[1]; if (v) lsSet(LS_VER, `${v}|${Date.now()}`);
+    navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+    location.reload();
+  } catch (e) { atualizarApp.vai = false; toast('Não deu para atualizar agora. Confira a internet e tente de novo.', { erro: true }); }
+}
+document.addEventListener('visibilitychange', () => veVersao()); addEventListener('pageshow', () => veVersao()); setInterval(veVersao, 15 * 60000);
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
