@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v44';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v45';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);

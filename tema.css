@@ -42,7 +42,7 @@ input,select,textarea{border-radius:12px}
 .plan{border-radius:22px}.plan.hl{border:2px solid var(--gold);box-shadow:var(--shadow-pop)}
 .tag{background:var(--gold);color:#1c1917}
 #auth .card{border-radius:24px;border-top:8px solid var(--gold)}
-.logo img{display:none}.logo span::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:4px;background:var(--gold);margin-right:.22em;vertical-align:.08em}
+.logo img{width:1.35em;height:1.35em;border-radius:26%;flex:none}@media(prefers-color-scheme:dark){.logo img{box-shadow:0 0 0 1px #ffffff2e}}
 
 /* === correções comuns (no fim para vencer os estilos antigos) === */
 h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight:700!important;letter-spacing:-.01em!important;text-transform:none!important;color:var(--ink)!important}
@@ -149,7 +149,7 @@ h2.sec{font-family:var(--font-ui)!important;font-size:20px!important;font-weight
 #auth{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);min-height:100vh;padding:0;place-items:stretch}
 #auth[hidden]{display:none}
 .a-art{background:var(--gold);color:#1c1917;padding:36px 48px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;position:relative;overflow:hidden}
-.a-art .logo{color:#1c1917}.a-art .logo span::before{background:#1c1917}.a-art .logo em{color:#1c1917}
+.a-art .logo{color:#1c1917}.a-art .logo em{color:#1c1917}
 .a-leaf{align-self:flex-start;width:min(260px,60%);background:#fff;border-radius:32px;overflow:hidden;text-align:center;box-shadow:0 30px 60px rgb(28 25 23/.18);transform:rotate(-5deg);margin-left:12px}
 .a-leaf span{display:block;background:#1c1917;color:#fff;font-weight:800;padding:12px 0;text-transform:capitalize;font-size:17px}
 .a-leaf b{display:block;font-family:"Bricolage Grotesque",var(--font-ui);font-size:clamp(110px,12vw,170px);line-height:1;letter-spacing:-.06em;padding-top:14px}
