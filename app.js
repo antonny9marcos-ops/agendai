@@ -1380,7 +1380,8 @@ function mAg(id, pre) {
   <div id="a-novo" ${d.cli ? 'hidden' : ''} class="grid2"><div><label for="a-nn">Nome</label><input id="a-nn" name="nn" value="${esc(d.nn || '')}"></div><div><label for="a-nt">WhatsApp</label><input id="a-nt" name="nt" inputmode="tel" value="${esc(d.nt || '')}"></div></div>
   <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
   <div id="a-procs" class="procs"></div>
-  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor" id="a-vlab">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div><div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div></div>
+  <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div>
+  <div id="a-outra" class="a-outra" hidden><label for="a-livre">Que horas começa?</label><input id="a-livre" name="livre" type="time" aria-describedby="a-fora"><p class="mut" id="a-fora" style="font-size:13px;margin:6px 0 0" aria-live="polite"></p></div><div><label for="a-valor" id="a-vlab">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div><div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div></div>
   <div id="a-sinp" hidden><label for="a-sinpago">O sinal já foi pago?</label><select id="a-sinpago" name="sinpago"><option value="">Ainda não</option>${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === sin.forma ? 'selected' : ''}>Sim · ${t}</option>`).join('')}</select></div><p class="mut" id="a-sinfo" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
   if (sin.valor) $('#a-sinal').value = sin.valor.toFixed(2);
   boxProcs();
@@ -1445,6 +1446,7 @@ function boxProcs() {
 function procMudou() {
   const f = $('#mbox form'); if (!f) return; if (f.dataset.form === 'balcao') { poeFim(); return; }
   const ign = f.dataset.id || undefined, sua = horaSua(f), h = f.hora.value || sua, ok = h && f.data.value && fazTudo(f) && (h === sua || cabe(f.data.value, f.pro.value, h, durForm(f), ign));
+  if (h === 'outro') { poeSinal(); fillHoras('outro', ign); return; }
   poeSinal(); fillHoras(ok ? h : null, ign, !ok && (h || f.hora.options[0]?.text === 'Escolha o horário'));   // o horário escolhido não coube: a pessoa escolhe outro, o app não troca sozinho
 }
 // ao editar, a hora que já era da pessoa vale mesmo se já começou ou passa do expediente, desde que não encoste em outro horário
@@ -1485,14 +1487,32 @@ function mudaSinal(old, valor, forma) {
 }
 // a hora escolhida ainda serve depois de trocar serviço, profissional ou dia?
 const cabe = (data, pro, hora, dur, ign) => { const h = horaPro(pro), m = tm(hora); return trabalha(pro, data) && m >= tm(h.abre) && m + dur <= tm(h.fecha) && (data !== today() || m > nowMin()) && !busy(data, pro, m, dur, ign); };
+// "Outro horário": o administrador marca fora do expediente ou na folga. Só não passa por cima de outro atendimento, de curso nem de agenda fechada
+function outroHorario(f) {
+  const h = f.livre.value, data = f.data.value, pro = f.pro.value, p = byId('equipe', pro), quem = p?.nome.split(' ')[0] || '', id = f.dataset.id || undefined; if (!h || !data) return { txt: 'Digite a hora. Pode ser fora do expediente ou em dia de folga.' };
+  const m = tm(h), dur = durForm(f), fim = m + dur, e = horaPro(pro), a = byId('ags', id), dela = a && a.data === data && a.hora === h;
+  if (!dela && (data < today() || (data === today() && m <= nowMin()))) return { erro: id ? 'Essa hora já passou. Escolha outra.' : 'Essa hora já passou. Se a pessoa já foi atendida, use "Já atendi", no alto.' };
+  if (fim > 1440) return { erro: `Com ${durTxt(dur)}, o atendimento passaria da meia-noite.` };
+  const x = S.ags.find(y => y.id !== id && y.pro === pro && y.data === data && y.status !== 'cancelado' && m < tm(y.hora) + durDe(y) && fim > tm(y.hora));
+  if (x) return { erro: `${quem} já tem ${byId('clientes', x.cli)?.nome || 'outro atendimento'} das ${x.hora} às ${hm(tm(x.hora) + durDe(x))}. Escolha outra hora.` };
+  const c = temFechado(data, pro, m, dur); if (c) return { erro: c.bloq ? 'A agenda está fechada nesse horário. Abra a agenda antes ou escolha outra hora.' : `A agenda está fechada nesse horário por causa do curso ${c.nome}.` };
+  const fora = !trabalha(pro, data) ? `É dia de folga de ${quem}.` : m < tm(e.abre) || fim > tm(e.fecha) ? `Fora do expediente de ${quem} (${e.abre} às ${e.fecha}).` : '';
+  return { txt: `Vai das ${h} às ${hm(fim)}. ${fora}${fora ? ' Pode salvar assim mesmo.' : ''}`.trim() };
+}
+function poeOutro() {
+  const f = $('#mbox form[data-form=ag]'); if (!f) return; const on = f.hora.value === 'outro'; $('#a-outra').hidden = !on; f.livre.required = on; if (!on) return;
+  const r = outroHorario(f), el = $('#a-fora'); el.textContent = r.erro || r.txt; el.classList.toggle('erro', !!r.erro);
+}
 function fillHoras(keep, ign, perdeu) {
   const f = $('#mbox form'); if (!f) return; const l = fazTudo(f) ? slots(f.data.value, f.pro.value, durForm(f), ign) : [];
   infoAg();
   const sua = fazTudo(f) && horaSua(f); if (sua && !l.includes(sua)) l.push(sua);
-  if (keep && !l.includes(keep)) l.push(keep);
+  if (keep && keep !== 'outro' && !l.includes(keep)) l.push(keep);
   l.sort();
   const motivo = !fazTudo(f) ? `Este profissional não faz ${ui.procs?.length ? 'todos estes procedimentos' : 'este serviço'}` : !trabalha(f.pro.value, f.data.value) ? 'Folga do profissional neste dia' : diaFechado(f.data.value, f.pro.value) ? 'Agenda fechada neste dia' : 'Sem horários livres';
-  f.hora.innerHTML = l.length ? (perdeu ? '<option value="">Escolha o horário</option>' : '') + l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`;
+  f.hora.innerHTML = (l.length ? (perdeu ? '<option value="">Escolha o horário</option>' : '') + l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`)
+    + (fazTudo(f) ? `<option value="outro" ${keep === 'outro' ? 'selected' : ''}>Outro horário…</option>` : '');
+  poeOutro();
 }
 function mCli(id) {
   const c = id ? byId('clientes', id) : { nome: '', tel: '', nasc: '', ficha: '', notas: '' }, s = id ? cliStats(c) : null;
@@ -2196,13 +2216,14 @@ const F = {
     if (ok) { close(); toast(id ? 'Produto salvo' : 'Produto cadastrado'); await recarregar(); }
   },
   async ag(v, id) {
+    if (!v.hora) { falha('Escolha um horário livre ou toque em "Outro horário"', '[name=hora]'); return; }
+    if (v.hora === 'outro') { if (!v.livre) { falha('Digite a hora em que começa', '[name=livre]'); return; } const r = outroHorario($('#mbox form')); if (r.erro) { falha(r.erro, '[name=livre]'); return; } v.hora = v.livre; }
     let cli = v.cli;
     if (!cli) {
       if (!v.nn?.trim()) { falha('Informe o nome do ' + seg().cli.toLowerCase(), '[name=nn]'); return; }
       cli = uuid();
       if (!await q(db.from('clientes').insert({ id: cli, negocio_id: S.biz.id, nome: v.nn.trim(), telefone: digits(v.nt) || null }))) return;
     }
-    if (!v.hora) { falha('Escolha um horário livre', '[name=hora]'); return; }
     const inicio = toISO(v.data, v.hora), fim = new Date(new Date(inicio).getTime() + durForm($('#mbox form')) * 60000).toISOString(), valor = String(v.valor ?? '').trim() === '' ? precoDe(v.pro, v.srv) : Math.max(0, r2(v.valor));
     const sinal = Math.max(0, r2(v.sinal)), old = id ? byId('ags', id) : null;
     const total = r2(valor + somaProcs()), procs = itensProcs(v.pro), resto = (old?.itens || []).filter(i => !i.dur);
@@ -2526,6 +2547,7 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'm-srv' || t.id === 'm-data') fillMeuAg();
   else if (t.closest('form[data-form=fechar]')) { const f = t.form; if (t.id === 'f-de') { if (f.ate.value === f.dataset.de || f.ate.value < f.de.value) f.ate.value = f.de.value; f.dataset.de = f.de.value; } infoFecha(); }
+  else if (t.id === 'a-hora') { poeOutro(); if (t.value === 'outro') $('#a-livre').focus(); }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); if (t.id === 'a-pro' && ui.procs?.length) { ui.procs.forEach(x => { if (byId('servicos', x.srv)) x.valor = precoDe(f.pro.value, x.srv); }); boxProcs(); } if (t.id !== 'a-data') poeValor(); procMudou(); }
   else if (t.dataset.proc) { const x = ui.procs[+t.dataset.proc], f = t.form; x.srv = t.value; x.qtd = 1; x.valor = precoDe(f.pro.value, x.srv); const v = $(`#pxv${t.dataset.proc}`); if (v) v.value = r2(x.valor).toFixed(2); procMudou(); }
@@ -2540,7 +2562,7 @@ document.addEventListener('input', e => {
   if (pv && !ui.cmd.editouPag && ui.cmd.pags.length === 1) { pv.value = T.falta ? String(T.falta) : ''; ui.cmd.pags[0].valor = pv.value; T = cmdTotais(); }
   $('#cmd-tot').innerHTML = T.html; const rb = $('#cmd-receber'); if (rb) rb.textContent = T.rec ? `Receber ${brl(Math.min(T.rec, T.falta))}` : T.falta ? 'Receber' : 'Fechar comanda';
 });
-document.addEventListener('input', e => { if (e.target.dataset.procv) { ui.procs[+e.target.dataset.procv].valor = Math.max(0, r2(e.target.value)); poeSinal(); } else if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') poeSinal(); else if (e.target.id === 'a-sinpago') poeSinal(); });
+document.addEventListener('input', e => { if (e.target.dataset.procv) { ui.procs[+e.target.dataset.procv].valor = Math.max(0, r2(e.target.value)); poeSinal(); } else if (e.target.id === 'a-livre') poeOutro(); else if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') poeSinal(); else if (e.target.id === 'a-sinpago') poeSinal(); });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { ui.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) { } } });
 document.addEventListener('focusin', e => { if (e.target.id?.startsWith('mod-')) ui.ta = e.target; });
 addEventListener('hashchange', () => { close(); render(); });

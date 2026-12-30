@@ -453,6 +453,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ag-dia{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-8px 0 12px}.ag-dia p{margin:0}.ag-dia .btn{flex:none;min-height:44px}
 .f-inf{margin-top:14px}.f-inf p{margin:0}.f-av{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--surface-sunk)}.f-av p{margin:4px 0 0;font-size:14px}
 /* procedimentos a mais no agendamento */
+.a-outra{grid-column:1/-1}.a-outra .erro{color:var(--red);font-weight:600}
 .procs{grid-column:1/-1;padding-top:10px}
 .proc{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 10px;align-items:end;margin-bottom:10px}
 .proc-v{width:112px}.proc>.btn,.procs>.btn{min-height:44px}
