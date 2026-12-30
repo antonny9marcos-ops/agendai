@@ -2,11 +2,23 @@
 
 Pedido do usuário em 30/12/2026: "agora quero fazer o sistema de assinatura".
 
+## VALE SOBRE O RESTO: sem plano grátis (pedido por voz em 30/12/2026)
+Cada conta criada tem 14 dias com tudo liberado. Depois disso o app fica bloqueado até a pessoa pagar um plano, qualquer um. Não existe mais plano grátis nem queda para o Essencial grátis.
+
+Proposta de Claude para montar assim, ainda sem o ok dele:
+- Dois planos pagos, os dois com tudo: Profissional R$ 39,90 (até 3 pessoas) e Equipe R$ 89,90 (até 10). O Essencial sai da lista.
+- Bloqueado = o administrador entra e só vê a tela de escolher o plano e pagar, mais baixar os dados e excluir a conta. A equipe vê um aviso para falar com o administrador. O link para de aceitar horários novos. Nada é apagado e tudo volta ao pagar.
+- Quem já pagou e atrasou: manter os 5 dias de tolerância antes de bloquear. No fim do teste não há tolerância, só avisos antes.
+- O bloqueio tem de valer no banco, não só na tela.
+- Só bloquear depois que o pagamento funcionar, senão ninguém consegue voltar.
+
+Falta ele dizer: a regra vale também para a Marli (teste até 07/01/2027) ou só para contas novas? Ele falou "cada conta que for criada agora".
+
 ## Decidido pelo usuário
 - **Quem recebe:** Asaas, com o CPF do usuário (ele não tem CNPJ). Ele abre a conta e coloca as chaves direto no Supabase; nunca no chat nem no código.
-- **Quem não paga:** avisos no app, 5 dias de tolerância e depois cai no plano grátis. Nada é apagado; o resto da equipe fica pausado até pagar.
+- **Quem não paga:** a escolha antiga (cair no plano grátis depois de 5 dias) foi trocada pela regra acima.
 
-## Falta confirmar (pergunta feita em 30/12/2026, ainda sem resposta)
+## Pergunta já respondida (histórico): ele escolheu a alternativa, sem plano grátis
 O usuário escreveu: "eu acho melhor bloquear todas as funções, você paga pelo serviço todo, o que você acha". Pergunta em aberto: "Posso montar assim: pago libera tudo, grátis só o básico?"
 
 **Recomendação dada:**
@@ -25,11 +37,11 @@ No grátis ficam bloqueados: financeiro, comanda, sinal, lembretes, cursos, fide
 1. Teste de 14 dias com tudo; o app avisa quando estiver acabando.
 2. A pessoa escolhe o plano e paga na página do Asaas: cartão cobrado sozinho todo mês, ou um código Pix por mês.
 3. O plano só é liberado com a confirmação do Asaas.
-4. Sem pagar: 5 dias de tolerância e depois o plano grátis, sem apagar nada.
+4. Sem pagar: bloqueado até pagar, sem apagar nada (ver a regra no topo).
 5. Cancela pelo app com um clique e usa até o fim do mês pago.
 
 ## Próximos passos
-1. Ter a resposta da pergunta acima.
+1. Saber se a regra vale para a Marli e ter o ok da proposta do topo.
 2. Construir desligado: banco, função do Asaas no Supabase e telas; mostrar as telas antes de publicar.
 3. O usuário cria a conta de testes (Sandbox) no Asaas e cola a chave nos Secrets do Supabase; Claude passa o passo a passo na hora. A conta de testes é separada da conta de verdade.
 4. Testar assinar, atrasar, pagar e cancelar no ambiente de testes.

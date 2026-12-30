@@ -3,7 +3,7 @@
 O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). **Endereço escolhido por ele: `agendai.wiki.br`** (30/12/2026, depois de ouvir os contras: a terminação é de páginas wiki e muita gente vai digitar .com.br; não insistir). Livre no mesmo dia, ainda não comprado. No registro.br, `.wiki.br` só aparece para CPF (não para CNPJ): se ele abrir empresa ou tiver sócio, o endereço continua no CPF dele. `.com.br` aceita os dois; `.etc.br` só CNPJ. Plano B: `queroagendai.com.br`. Preço oficial: R$ 40 por ano (registro.br).
 
 ## Andamento (30/12/2026)
-- `agendai.wiki.br` comprado, vence em 30/12/2027. O titular no registro.br é Marliene Vieira, não o usuário: ele foi avisado e ainda não disse se foi combinado.
+- `agendai.wiki.br` comprado, vence em 30/12/2027. O titular no registro.br é Marliene Vieira, não o usuário: ele confirmou em 30/12/2026 que está certo assim.
 - Passo 2 feito: modo avançado ligado, quatro A e o www (CNAME) salvos às 12:58. Faltava começar a responder.
 - App pronto no ramo local `endereco-novo` (versão 48: `canonical`, `og:*` e links do `404.html`), não publicado. Publicar só depois do passo 4: o `404.html` novo só serve no endereço novo.
 - Passo 3 feito em parte: `https://agendai.wiki.br/` está nas Redirect URLs do Supabase; a Site URL continua a antiga e muda no dia da troca.
