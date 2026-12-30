@@ -1,6 +1,20 @@
-# Assinatura do Agendaí (proposta de 30/12/2026, ainda não construída)
+# Assinatura do Agendaí (construída desligada em 30/12/2026)
 
 Pedido do usuário em 30/12/2026: "agora quero fazer o sistema de assinatura".
+
+## Andamento (30/12/2026)
+Construída e testada só neste computador. **Nada foi aplicado no banco real nem publicado; nenhuma conta do Asaas foi usada ainda.**
+- Ramo `assinatura-planos` (não enviado): app + banco + ligação com o Asaas. Com a chave desligada, o app fica igual ao de hoje.
+- Ramo `assinatura-textos` (sai do anterior, não enviado): página inicial, dúvidas, termos e privacidade. **Só publicar no dia de ligar.**
+- `migracao_assinatura.sql`: tudo desligado (`assinatura_config.ligada`). Quem já usa o app entra como cortesia (`negocios.cortesia`), então a Marli não é bloqueada sem o usuário dizer.
+- `migracao_assinatura_ligar.sql`: preços novos, fim do Essencial e chave ligada. **Só no dia de cobrar.**
+- `assinatura_config.negocio_teste`: liga a assinatura só para um negócio, para testar com o Asaas de testes sem afetar mais ninguém.
+- `supabase/functions/assinatura/`: assinar, trocar, cancelar, fatura e os avisos do Asaas. Publicar com verify_jwt desligado. Secrets: `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_AMBIENTE` (`producao` só na conta de verdade).
+- Testes: `node --test testes/*.test.mjs` (48); banco local (70) e telas no simulador (56).
+
+Decisões de Claude que o usuário ainda pode mudar: 5 dias de tolerância na mensalidade atrasada; trocar de plano vale na hora e o preço muda na próxima cobrança; quem assina antes do fim do teste não perde os dias; bloqueado, dá para baixar clientes e atendimentos; nos termos, 7 dias para pedir o dinheiro de volta na primeira contratação e aviso de 30 dias antes de mudar preço.
+
+A conferir no Asaas de testes: página de cartão com cliente criado só com nome e CPF; primeira cobrança do cartão com data de hoje; formato da imagem (`imageBase64`); se o aviso de cartão chega com o mesmo `customer`; quais avisos marcar no webhook (`PAYMENT_*` e `SUBSCRIPTION_*`).
 
 ## VALE SOBRE O RESTO: sem plano grátis (pedido por voz em 30/12/2026)
 Cada conta criada tem 14 dias com tudo liberado. Depois disso o app fica bloqueado até a pessoa pagar um plano, qualquer um. Não existe mais plano grátis nem queda para o Essencial grátis.
@@ -43,8 +57,8 @@ No grátis ficam bloqueados: financeiro, comanda, sinal, lembretes, cursos, fide
 5. Cancela pelo app com um clique e usa até o fim do mês pago.
 
 ## Próximos passos
-1. Saber se a regra vale para a Marli e ter o ok da proposta do topo.
-2. Construir desligado: banco, função do Asaas no Supabase e telas; mostrar as telas antes de publicar.
+1. O usuário aprova as telas. Falta saber se a regra vale para a Marli; até lá, ela fica como cortesia.
+2. ~~Construir desligado~~ (feito). Depois do ok: aplicar `migracao_assinatura.sql`, publicar a função e o app, tudo desligado.
 3. O usuário cria a conta de testes (Sandbox) no Asaas e cola a chave nos Secrets do Supabase; Claude passa o passo a passo na hora. A conta de testes é separada da conta de verdade.
 4. Testar assinar, atrasar, pagar e cancelar no ambiente de testes.
 5. O usuário abre a conta de verdade com o CPF e confere as taxas dela; só então ligar, com o ok dele.
