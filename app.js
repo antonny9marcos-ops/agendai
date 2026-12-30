@@ -1921,9 +1921,12 @@ const A = {
   async assfatura(_, b) { if (b.disabled) return; b.disabled = true; const r = await pedeAss('fatura'); b.disabled = false; if (r.url) abrePagto(r.url); else toast(r.erro, { erro: true }); },
   asstroca(id) {
     const p = planoAss(id), at = planoAss(S.ass.assinatura.plano), f = S.ass.assinatura.fatura; if (S.equipe.length > p.pros) { modal(`<h2>${S.equipe.length} pessoas na equipe</h2><p>O plano ${esc(p.nome)} vai até ${p.pros}. Remova ${S.equipe.length - p.pros === 1 ? '1 pessoa' : `${S.equipe.length - p.pros} pessoas`} na tela Equipe antes de mudar.</p><div class="acts"><button type="button" class="btn" data-act="close">Voltar</button><a class="btn p" href="#equipe">Ir para Equipe</a></div>`); return; }
-    confirmar(`Mudar para ${esc(p.nome)}?`, `O plano muda agora, para até ${p.pros} pessoas. A mensalidade passa de ${brl(at.preco)} para ${brl(p.preco)} a partir da próxima cobrança${f && f.vence >= S.ass.hoje ? `, em ${dBR(f.vence)}` : ''}.`, 'asstrocaok', id, `Mudar para ${esc(p.nome)}`);
+    confirmar(`Mudar para ${esc(p.nome)}?`, `${S.ass.assinatura.pago_ate ? `O plano muda agora, para até ${p.pros} pessoas.` : `O plano vai até ${p.pros} pessoas e começa a valer quando a primeira mensalidade for paga.`} A mensalidade passa de ${brl(at.preco)} para ${brl(p.preco)} a partir da próxima cobrança${f && f.vence >= S.ass.hoje ? `, em ${dBR(f.vence)}` : ''}.`, 'asstrocaok', id, `Mudar para ${esc(p.nome)}`);
   },
-  async asstrocaok(id, b) { b.disabled = true; const r = await pedeAss('trocar', { plano: id }); close(); if (r.erro) { toast(r.erro, { erro: true }); return; } await lerAssinatura(); render(); toast(`Agora você está no plano ${planoAss(id).nome}`); },
+  async asstrocaok(id, b) { b.disabled = true; const r = await pedeAss('trocar', { plano: id }); close(); if (r.erro) { toast(r.erro, { erro: true }); return; } await lerAssinatura();
+    const a = S.ass?.assinatura; if (a?.fatura) a.fatura.valor = planoAss(id).preco;   // o aviso do Asaas com o valor novo chega segundos depois
+    render(); toast(a?.pago_ate ? `Agora você está no plano ${planoAss(id).nome}` : `Plano trocado para ${planoAss(id).nome}`);
+  },
   asscancela() { const a = S.ass.assinatura, ate = [a.pago_ate, S.ass.teste_ate].filter(Boolean).sort().at(-1); confirmar('Cancelar assinatura?', `Nada mais será cobrado. ${ate >= S.ass.hoje ? `Você continua usando até ${dBR(ate)}; depois disso` : 'O app fica pausado agora, e'} ninguém mais marca horário até você assinar de novo. Seus dados ficam guardados.`, 'asscancelaok', '', 'Cancelar assinatura', true); },
   async asscancelaok(_, b) { b.disabled = true; const r = await pedeAss('cancelar'); close(); if (r.erro) { toast(r.erro, { erro: true }); return; } await lerAssinatura(); render(); toast('Assinatura cancelada. Nada mais será cobrado.'); },
   assconfere: () => esperaPagto(),
@@ -2563,4 +2566,5 @@ async function veAssinatura() {
   const abriu = !JSON.parse(antes).liberado && S.ass?.liberado; if (abriu) await recarregar(); else if ($('#modal').hidden || !S.ass?.liberado) render();
 }
 document.addEventListener('visibilitychange', () => { veVersao(); veAssinatura(); }); addEventListener('pageshow', () => veVersao()); setInterval(veVersao, 15 * 60000);
+setInterval(() => { if (S?.ass && !S.ass.liberado) veAssinatura(); }, 61000);   // tela pausada aberta: volta sozinha quando o pagamento entra
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

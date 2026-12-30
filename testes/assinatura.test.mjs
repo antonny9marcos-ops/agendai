@@ -26,7 +26,8 @@ function mundo(o = {}) {
     if (c.startsWith('/customers/')) return j({ id: c.split('/')[2] });
     if (c === '/checkouts') return j({ id: 'chk_1', link: 'https://asaas/chk_1' });
     if (c === '/subscriptions') return j({ id: 'sub_1' });
-    if (c.includes('/payments')) return j({ data: [{ status: 'PENDING', dueDate: '2027-02-10', invoiceUrl: 'https://asaas/i/2' }, { status: 'PENDING', dueDate: '2027-01-10', invoiceUrl: 'https://asaas/i/1' }, { status: 'RECEIVED', dueDate: '2026-12-10', invoiceUrl: 'https://asaas/i/0' }] });
+    if (c.endsWith('/pixQrCode')) return o.semPix ? j({ errors: [{ code: 'x', description: 'sem chave' }] }, o.semPix) : j({ payload: '000201' });
+    if (c.includes('/payments')) return j({ data: [{ status: 'PENDING', dueDate: '2027-02-10', invoiceUrl: 'https://asaas/i/2' }, { id: 'pay_1', status: 'PENDING', dueDate: '2027-01-10', invoiceUrl: 'https://asaas/i/1' }, { status: 'RECEIVED', dueDate: '2026-12-10', invoiceUrl: 'https://asaas/i/0' }] });
     return j({ deleted: true });
   };
   const srv = criaServidor({ env, buscar, espera: async () => {} });
@@ -54,6 +55,15 @@ test('pediu Pix e o Asaas criou boleto: corrige para Pix', async () => {
 for (const [n, resposta] of [['continua boleto', () => j({ id: 'sub_1', billingType: 'BOLETO' })], ['recusa a troca', () => j({ errors: [{ code: 'x' }] }, 400)]]) test('Pix indisponível (' + n + '): apaga e avisa, nunca entrega boleto', async () => {
   const m = mundo({ asaas: (met, c) => c === '/subscriptions' ? j({ id: 'sub_1', billingType: 'BOLETO' }) : met === 'PUT' && c.startsWith('/subscriptions') ? resposta() : null });
   const r = await m.assina(); assert.match(r.erro, /Pix não está disponível/); assert.equal(m.fez('DELETE', '/subscriptions/sub_1').length, 1); assert.equal(m.ass.assinatura_ref, null); assert.equal(m.ass.cancelada, true); assert.equal(m.preso, false);
+});
+for (const st of [400, 404]) test('sem código Pix (' + st + '): não manda para página sem como pagar', async () => {
+  const m = mundo({ semPix: st }), r = await m.assina(); assert.match(r.erro, /Pix não está disponível/); assert.equal(r.url, undefined);
+  assert.equal(m.fez('GET', '/payments/pay_1/pixQrCode').length, 3); assert.equal(m.fez('DELETE', '/subscriptions/sub_1').length, 1); assert.equal(m.ass.assinatura_ref, null); assert.equal(m.preso, false);
+  const n = mundo({ semPix: st, ass: { assinatura_ref: 'sub_1', forma: 'pix', plano_id: 'profissional' } }), q = await n.pede({ acao: 'fatura', negocio: NEG }); assert.match(q.erro, /Pix não está disponível/); assert.equal(n.fez('DELETE', '/').length, 0);
+});
+test('Asaas cai depois de criar: a assinatura fica guardada, e a próxima tentativa apaga a anterior', async () => {
+  let fora = true; const m = mundo({ asaas: (met, c) => fora && c.startsWith('/subscriptions/sub_1/payments') ? j({}, 500) : null });
+  assert.match((await m.assina()).erro, /Tente de novo/); assert.equal(m.ass.assinatura_ref, 'sub_1'); fora = false; await m.assina(); assert.equal(m.fez('DELETE', '/subscriptions/sub_1').length, 1);
 });
 test('quem assina antes do fim do teste não perde dias', async () => { const m = mundo({ ctx: { teste_ate: '2027-01-20' } }); await m.assina(); assert.equal(m.fez('POST', '/subscriptions')[0][2].nextDueDate, '2027-01-20'); });
 test('cartão: página do Asaas, sem dado de cartão aqui', async () => {

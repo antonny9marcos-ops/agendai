@@ -29,6 +29,7 @@ export function documentoValido(v) {
   return '';
 }
 const igual = (a, b) => { if (!a || !b || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
+const SEM_PIX = 'O pagamento por Pix não está disponível agora. Tente mais tarde ou escolha cartão de crédito.';
 class Aviso extends Error {}   // mensagem que a pessoa pode ler
 
 export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r => setTimeout(r, ms)) }) {
@@ -47,9 +48,9 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
     });
     const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (_) { j = null; }
     if (r.ok) return j || {};
-    if (r.status === 404 && metodo !== 'POST') return { some: true };
-    const e = j?.errors?.[0] || {};
+    const e = j?.errors?.[0] || {}, some = r.status === 404 && metodo !== 'POST';
     console.error('asaas', metodo, caminho.replace(/\/[a-z]+_[^/]+/i, '/…'), r.status, e.code || '', e.description || t.slice(0, 200));
+    if (some) return { some: true };
     if (r.status === 400 && /cpf|cnpj/i.test(`${e.code} ${e.description}`)) throw new Aviso('O CPF ou CNPJ não foi aceito. Confira os números.');
     throw new Aviso(TENTE);
   }
@@ -76,9 +77,17 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
       if (i) await espera(1200);
       const l = await asaas('GET', `/subscriptions/${sub}/payments?limit=20`);
       const f = (l.data || []).filter(x => ['PENDING', 'OVERDUE'].includes(x.status) && x.invoiceUrl).sort((x, y) => String(x.dueDate).localeCompare(String(y.dueDate)))[0];
-      if (f) return f.invoiceUrl;
+      if (f) return f;
     }
     return null;
+  }
+  // a página do Asaas abre mesmo quando não há como pagar: só mandamos a pessoa para lá se o código Pix existir
+  async function temPix(id, vezes = 1) {
+    for (let i = 0; i < vezes; i++) {
+      if (i) await espera(1200);
+      if ((await asaas('GET', `/payments/${id}/pixQrCode`).catch(() => ({}))).payload) return true;
+    }
+    return false;
   }
 
   async function assinar(b, c, neg) {
@@ -114,19 +123,17 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
         await grava({ checkout_ref: k.id });
         return { url: k.link || `https://${real() ? '' : 'sandbox.'}asaas.com/checkoutSession/show?id=${k.id}` };
       }
-      let s = await asaas('POST', '/subscriptions', { customer: cus, billingType: 'PIX', value: valor, nextDueDate: vence, cycle: 'MONTHLY', description: texto, externalReference: neg, callback: { successUrl: `${site}?assinou=1#ajustes`, autoRedirect: true } });
-      // sem chave Pix valendo na conta, o Asaas aceita o pedido e cria boleto calado: tenta corrigir e, se não der, não cobra
+      const s = await asaas('POST', '/subscriptions', { customer: cus, billingType: 'PIX', value: valor, nextDueDate: vence, cycle: 'MONTHLY', description: texto, externalReference: neg, callback: { successUrl: `${site}?assinou=1#ajustes`, autoRedirect: true } });
+      await grava({ assinatura_ref: s.id, cancelada: false });
+      // às vezes o Asaas aceita o pedido de Pix e cria boleto calado: corrige e, se não houver como pagar por Pix, não cobra
+      const desiste = async motivo => { console.error('asaas: Pix indisponível,', motivo); await asaas('DELETE', `/subscriptions/${s.id}`); await grava({ assinatura_ref: null, cancelada: true }); throw new Aviso(SEM_PIX); };
       if (s.billingType && s.billingType !== 'PIX') {
         const c2 = await asaas('PUT', `/subscriptions/${s.id}`, { billingType: 'PIX', updatePendingPayments: true }).catch(() => ({}));
-        if (c2.billingType !== 'PIX') {
-          console.error('asaas: pediu Pix e veio', s.billingType);
-          await asaas('DELETE', `/subscriptions/${s.id}`);
-          throw new Aviso('O pagamento por Pix não está disponível agora. Tente mais tarde ou escolha cartão de crédito.');
-        }
+        if (c2.billingType !== 'PIX') await desiste(`veio ${s.billingType}`);
       }
-      await grava({ assinatura_ref: s.id, cancelada: false });
-      const url = await faturaDe(s.id, 4);
-      return url ? { url } : { ok: true, espera: true };
+      const f = await faturaDe(s.id, 4);
+      if (f && !await temPix(f.id, 3)) await desiste('sem código para pagar');
+      return f ? { url: f.invoiceUrl } : { ok: true, espera: true };
     } finally { await grava({ solta: true }).catch(e => console.error(e.message)); }
   }
   async function trocar(b, c, neg) {
@@ -160,7 +167,11 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
       if (!c.ligada) return resp({ erro: 'A assinatura ainda não está disponível.' });
       if (b.acao === 'assinar') return resp(await assinar(b, c, b.negocio));
       if (b.acao === 'trocar') return resp(await trocar(b, c, b.negocio));
-      if (b.acao === 'fatura') { const u = ativa(c.assinatura) ? await faturaDe(c.assinatura.assinatura_ref) : null; return resp(u ? { url: u } : { erro: 'Não há nenhuma mensalidade em aberto.' }); }
+      if (b.acao === 'fatura') {
+        const a = c.assinatura, f = ativa(a) ? await faturaDe(a.assinatura_ref) : null;
+        if (f && a.forma === 'pix' && !await temPix(f.id)) return resp({ erro: 'O pagamento por Pix não está disponível agora. Tente de novo mais tarde.' });
+        return resp(f ? { url: f.invoiceUrl } : { erro: 'Não há nenhuma mensalidade em aberto.' });
+      }
       return resp({ erro: 'Ação desconhecida' }, 400);
     } catch (e) {
       if (e instanceof Aviso) return resp({ erro: e.message });
