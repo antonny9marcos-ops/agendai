@@ -1,6 +1,6 @@
 # Endereço próprio do Agendaí (preparado em 30/12/2026)
 
-O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). **Endereço escolhido por ele: `agendai.wiki.br`** (30/12/2026, depois de ouvir os contras: a terminação é de páginas wiki e muita gente vai digitar .com.br; não insistir). Livre no mesmo dia, ainda não comprado. Plano B: `queroagendai.com.br`. Preço oficial: R$ 40 por ano (registro.br).
+O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). **Endereço escolhido por ele: `agendai.wiki.br`** (30/12/2026, depois de ouvir os contras: a terminação é de páginas wiki e muita gente vai digitar .com.br; não insistir). Livre no mesmo dia, ainda não comprado. No registro.br, `.wiki.br` só aparece para CPF (não para CNPJ): se ele abrir empresa ou tiver sócio, o endereço continua no CPF dele. `.com.br` aceita os dois; `.etc.br` só CNPJ. Plano B: `queroagendai.com.br`. Preço oficial: R$ 40 por ano (registro.br).
 
 ## Ordem da troca
 1. **Usuário:** compra em registro.br, com o CPF, no nome dele. Senhas e pagamento só ele digita.
