@@ -61,7 +61,7 @@ No grátis ficam bloqueados: financeiro, comanda, sinal, lembretes, cursos, fide
 ## Próximos passos
 1. ~~Aprovar as telas~~ (feito).
 2. ~~Construir e publicar desligado~~ (feito).
-3. O usuário cria a conta de testes (Sandbox) no Asaas e cola a chave nos Secrets do Supabase; Claude passa o passo a passo na hora. A conta de testes é separada da conta de verdade.
+3. O usuário segue `docs/planos/asaas-testes.md`: cria a conta de testes (Sandbox) no Asaas e cola a chave nos Secrets do Supabase; Claude passa o passo a passo na hora. A conta de testes é separada da conta de verdade.
 4. Testar assinar, atrasar, pagar e cancelar no ambiente de testes.
 5. O usuário abre a conta de verdade com o CPF e confere as taxas dela; só então ligar, com o ok dele.
 
