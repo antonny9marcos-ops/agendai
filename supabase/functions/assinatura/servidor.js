@@ -87,6 +87,8 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
       if (i) await espera(1200);
       if ((await asaas('GET', `/payments/${id}/pixQrCode`).catch(() => ({}))).payload) return true;
     }
+    const k = await asaas('GET', '/pix/addressKeys?limit=20').catch(() => ({}));   // só a situação de cada chave, para achar a causa no registro
+    console.error('asaas: situação das chaves Pix:', (k.data || []).map(x => x.status).join(', ') || 'nenhuma');
     return false;
   }
 
