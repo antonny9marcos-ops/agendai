@@ -3,16 +3,16 @@
 Pedido do usuário em 30/12/2026: "agora quero fazer o sistema de assinatura".
 
 ## Andamento (30/12/2026)
-Construída e testada só neste computador. **Nada foi aplicado no banco real nem publicado; nenhuma conta do Asaas foi usada ainda.**
-- Ramo `assinatura-planos` (não enviado): app + banco + ligação com o Asaas. Com a chave desligada, o app fica igual ao de hoje.
+**No ar, DESLIGADA, desde 30/12/2026:** banco real (migração `assinatura`), função `assinatura` no Supabase e app na versão `agendai-v48`. Para quem usa, nada mudou. Nenhuma conta do Asaas foi usada ainda.
+- **A conta da Marli nunca é cobrada nem pausada (decisão do usuário em 30/12/2026: "isso é uma conta minha").** Está gravado no banco: `negocios.cortesia = true` para `marli-purcino-beauty-house`. Não tirar, nem no dia de ligar. Conferir antes de ligar.
 - Ramo `assinatura-textos` (sai do anterior, não enviado): página inicial, dúvidas, termos e privacidade. **Só publicar no dia de ligar.**
-- `migracao_assinatura.sql`: tudo desligado (`assinatura_config.ligada`). Quem já usa o app entra como cortesia (`negocios.cortesia`), então a Marli não é bloqueada sem o usuário dizer.
+- `migracao_assinatura.sql`: tudo desligado (`assinatura_config.ligada`). Quem já usava o app entrou como cortesia (`negocios.cortesia`): Marli (para sempre) e o cadastro de teste `marcos`.
 - `migracao_assinatura_ligar.sql`: preços novos, fim do Essencial e chave ligada. **Só no dia de cobrar.**
 - `assinatura_config.negocio_teste`: liga a assinatura só para um negócio, para testar com o Asaas de testes sem afetar mais ninguém.
 - `supabase/functions/assinatura/`: assinar, trocar, cancelar, fatura e os avisos do Asaas. Publicar com verify_jwt desligado. Secrets: `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_AMBIENTE` (`producao` só na conta de verdade).
 - Testes: `node --test testes/*.test.mjs` (48); banco local (70) e telas no simulador (56).
 
-**Telas aprovadas pelo usuário em 30/12/2026.** Versão pronta para publicar, ainda no endereço antigo: ramo `assinatura-publicar` (v48). Aplicar `migracao_assinatura.sql` no banco real foi bloqueado pelo modo automático: só com o ok dele. Ordem: banco, função `assinatura`, app. Se isto for ao ar antes do endereço novo, a versão do endereço passa a ser a 49.
+**Telas aprovadas pelo usuário em 30/12/2026.** Versão anterior no ramo `backup-antes-assinatura`. A troca do endereço passa a ser a versão 49.
 
 Decisões de Claude que o usuário ainda pode mudar: 5 dias de tolerância na mensalidade atrasada; trocar de plano vale na hora e o preço muda na próxima cobrança; quem assina antes do fim do teste não perde os dias; bloqueado, dá para baixar clientes e atendimentos; nos termos, 7 dias para pedir o dinheiro de volta na primeira contratação e aviso de 30 dias antes de mudar preço.
 
@@ -30,7 +30,7 @@ Proposta de Claude para montar assim, ainda sem o ok dele:
 - O bloqueio tem de valer no banco, não só na tela.
 - Só bloquear depois que o pagamento funcionar, senão ninguém consegue voltar.
 
-Falta ele dizer: a regra vale também para a Marli (teste até 07/01/2027) ou só para contas novas? Ele falou "cada conta que for criada agora".
+A regra vale só para contas novas; a da Marli fica de fora para sempre (respondido por ele em 30/12/2026).
 
 ## Decidido pelo usuário
 - **Quem recebe:** Asaas, com o CPF do usuário (ele não tem CNPJ). Ele abre a conta e coloca as chaves direto no Supabase; nunca no chat nem no código.
@@ -59,8 +59,8 @@ No grátis ficam bloqueados: financeiro, comanda, sinal, lembretes, cursos, fide
 5. Cancela pelo app com um clique e usa até o fim do mês pago.
 
 ## Próximos passos
-1. O usuário aprova as telas. Falta saber se a regra vale para a Marli; até lá, ela fica como cortesia.
-2. ~~Construir desligado~~ (feito). Depois do ok: aplicar `migracao_assinatura.sql`, publicar a função e o app, tudo desligado.
+1. ~~Aprovar as telas~~ (feito).
+2. ~~Construir e publicar desligado~~ (feito).
 3. O usuário cria a conta de testes (Sandbox) no Asaas e cola a chave nos Secrets do Supabase; Claude passa o passo a passo na hora. A conta de testes é separada da conta de verdade.
 4. Testar assinar, atrasar, pagar e cancelar no ambiente de testes.
 5. O usuário abre a conta de verdade com o CPF e confere as taxas dela; só então ligar, com o ok dele.
@@ -77,4 +77,4 @@ No grátis ficam bloqueados: financeiro, comanda, sinal, lembretes, cursos, fide
 - Cancelar pelo app com um clique; o acesso vai até o fim do período pago.
 - Excluir a conta precisa cancelar a assinatura antes.
 - Mudar site, dúvidas e termos só quando a cobrança funcionar.
-- Avisar a Marli antes de ligar a cobrança no negócio dela.
+- Nunca cobrar nem pausar o negócio da Marli.
