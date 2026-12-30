@@ -1,7 +1,7 @@
 -- Horários do link no tempo de cada profissional (pedido do usuário em 30/12/2026).
 -- Antes o link mostrava de 30 em 30 minutos. Agora a conta começa no primeiro horário da profissional e anda de
 -- procedimento em procedimento (alongamento de 3 h: 08:00, 11:00, 14:00), recomeçando depois de cada atendimento ou curso marcado.
--- Aplicar depois de migracao_curso_inscricao.sql. O app não muda: o link e agendar_publico já usam horarios_livres.
+-- Aplicada no banco real em 30/12/2026 (migração horarios_link), depois de migracao_curso_inscricao.sql. O app não muda: o link e agendar_publico já usam horarios_livres.
 
 -- A lista de antes (de negocios.intervalo_min em intervalo_min) continua só para a funcionária marcar na própria agenda.
 do $$
