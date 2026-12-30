@@ -1,0 +1,21 @@
+# Endereço próprio do Agendaí (preparado em 30/12/2026)
+
+O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). Recomendado: `queroagendai.com.br` (livre em 30/12/2026). Outros livres: `agendaioficial.com.br`, `agendaicomigo.com.br`, `agendaihora.com.br`, `agendaiapp.app.br`. Preço oficial: R$ 40 por ano (registro.br).
+
+## Ordem da troca
+1. **Usuário:** compra em registro.br, com o CPF, no nome dele. Senhas e pagamento só ele digita.
+2. **Usuário, com ajuda:** no registro.br, editar a zona DNS (os quatro A são obrigatórios; os AAAA são para IPv6):
+
+| Nome | Tipo | Valor |
+|---|---|---|
+| (vazio) | A | 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153 |
+| (vazio) | AAAA | 2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153 |
+| www | CNAME | antonny9marcos-ops.github.io |
+
+3. **Usuário, com ajuda:** Supabase > Authentication > URL Configuration: acrescentar o endereço novo às Redirect URLs, sem tirar o antigo, e trocar a Site URL só no dia da mudança.
+4. **Usuário, com ajuda:** GitHub > repositório > Settings > Pages > Custom domain, com o endereço novo; esperar o certificado e marcar Enforce HTTPS (até cerca de 1 hora).
+5. **Claude:** `canonical` e `og:*` no `index.html`, versão nova, ramo de backup e publicação com o ok do usuário. Se o GitHub criar o arquivo `CNAME`, fazer `git pull` antes e nunca apagar.
+6. **Testar:** links antigos (`?agendar=`, `?sinal=`, `?cartao=`, `?convite=`) levam ao novo com o final intacto; entrar; Esqueci a senha; link do cliente; aviso de versão nova.
+7. **Avisar a equipe:** entrar de novo e instalar o app de novo pelo endereço novo. O que fica só no aparelho (lembrete da equipe enviado) recomeça.
+
+Fazer fora do horário de atendimento: o site pode ficar instável enquanto o endereço muda.
