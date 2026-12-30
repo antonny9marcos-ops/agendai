@@ -83,6 +83,7 @@ let conviteEmail = conviteToken ? '' : conviteParam;
 const acessoParam = new URLSearchParams(location.search).get('acesso') || '';
 const acessoToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(acessoParam) ? acessoParam : '';
 // link de e-mail do Supabase vencido ou já usado: ele volta com #error=...&error_code=otp_expired
+const voltouPagto = new URLSearchParams(location.search).has('assinou');
 const linkErro = (() => { const h = new URLSearchParams(location.hash.slice(1)); return h.get('error_code') || h.get('error') || ''; })();
 const LS_NEG = 'agendai_negocio';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -241,6 +242,7 @@ function erroMsg(e) {
   if (e.code === '23505') return 'Já existe um cadastro com esses dados (ex.: mesmo telefone)';
   if (e.code === '42501') return 'Você não tem permissão para isso';
   const m = e.message || String(e);
+  if (/negócio está pausado/.test(m)) { assEm = 0; setTimeout(veAssinatura, 0); }
   if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos';
   if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada)';
   // limites do Supabase: 1 e-mail por minuto para cada pessoa e um total por hora para o projeto
@@ -277,7 +279,7 @@ async function todas(build) {
 /* ================= carregar dados ================= */
 async function carregarPlanos() {
   const { data } = await db.from('planos').select('*').order('preco_mensal');
-  if (data?.length) PLANOS = PLANOS.map(p => { const r = data.find(x => x.id === p.id); return r ? { ...p, nome: r.nome, preco: +r.preco_mensal, pros: r.max_profissionais } : p; });
+  if (data?.length) PLANOS = PLANOS.map(p => { const r = data.find(x => x.id === p.id); return r ? { ...p, nome: r.nome, preco: +r.preco_mensal, pros: r.max_profissionais, fora: r.a_venda === false } : p; });
 }
 async function carregarNegocio() {
   // aceita convites pendentes para o e-mail desta conta
@@ -298,7 +300,8 @@ async function carregarNegocio() {
     meta: +n.meta_mensal || 0, servicos: [], equipe: [], clientes: [], ags: [], despesas: [], convites: []
   };
   aplicarMarca(S.biz.nome, S.biz.logo, '#painel');
-  await carregarTudo();
+  await lerAssinatura();
+  if (!S.ass || S.ass.liberado || dono()) await carregarTudo();
   if (aceitos > 0) setTimeout(() => toast(aceitos > 1 ? 'Você entrou em novas equipes' : `Você entrou na equipe de ${S.biz.nome}`), 400);
 }
 // funcionário: só a própria agenda; valores vêm apenas na comanda dos atendimentos dele já concluídos
@@ -500,7 +503,8 @@ const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' 
 function renderLand() {
   $('#segs').innerHTML = Object.values(SEG).map(s => `<div class="seg"><b>${s.nome}</b><span>${s.ex}</span></div>`).join('');
   $('#feats').innerHTML = FEATS.map(([a, b]) => `<div class="feat"><b>${a}</b><span>${b}</span></div>`).join('');
-  $('#plans-l').innerHTML = PLANOS.map(p => planCard(p, false)).join('');
+  const venda = PLANOS.some(p => p.fora); $('#plans-l').classList.toggle('dois', venda);
+  $('#plans-l').innerHTML = (venda ? planosVenda().map(p => ({ ...p, itens: itensPlano(p) })) : PLANOS).map(p => planCard(p, false)).join('');
   $('#land-auth').innerHTML = user ? `<a class="btn s p" href="#painel">Abrir meu painel</a>` : `<a class="btn s" href="#entrar">Entrar</a> <a class="btn s p" href="#cadastro">Criar conta</a>`;
 }
 
@@ -529,7 +533,7 @@ function renderAuth(r) {
     return;
   }
   if (r === 'negocio') {
-    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você será o administrador e ganha 14 dias grátis do plano Profissional.</p>
+    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você será o administrador e ganha 14 dias grátis${PLANOS.some(p => p.fora) ? ', com tudo liberado' : ' do plano Profissional'}.</p>
     <form data-form="onb"><label for="o-nome">Nome do negócio</label><input id="o-nome" name="nome" required placeholder="Ex.: Studio Bella">
     <label for="o-logo">Logo <span class="mut" style="font-weight:400">(opcional)</span></label><div class="logo-up"><span class="logo-prev" id="o-prev" aria-hidden="true"></span><div><label class="btn s" for="o-logo">Escolher imagem<input id="o-logo" class="sr" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label><p class="mut" style="font-size:13px;margin:6px 0 0">Aparece no app e na sua página de agendamento, e vira o ícone quando instalar no celular.</p></div></div>
     <label for="o-tipo">Ramo</label><select id="o-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}">${s.nome}: ${s.ex}</option>`).join('')}</select>
@@ -754,12 +758,12 @@ function sFecha(foco) {
 }
 function renderSide(r) {
   const g = gestor(), nav = NAV(), varios = S.lista.length > 1, { nome, logo } = S.biz;
-  const assin = JSON.stringify([S.biz.id, nome, logo, S.papel, nav, varios, linkPublico(), g && plano().nome]), nova = assin !== LAT.assin, trocou = LAT.rota !== r;
+  const assin = JSON.stringify([S.biz.id, nome, logo, S.papel, nav, varios, linkPublico(), g && plano().nome, !!S.ass?.assinatura]), nova = assin !== LAT.assin, trocou = LAT.rota !== r;
   LAT.rota = r;
   if (nova) {
     LAT.assin = assin;
     $('#side').innerHTML = `<div class="s-anc"><button type="button" class="s-neg" aria-expanded="false" aria-controls="s-conta" aria-label="${esc(nome)}, opções da conta">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="mono" aria-hidden="true">${esc((nome || '?').trim().charAt(0).toUpperCase())}</span>`}<b>${esc(nome)}</b>${dic('seta')}</button>
-    <div class="s-pop" id="s-conta" inert><p>${g ? `${seg().nome}, plano ${plano().nome}` : PAPEL[S.papel]}</p>${varios ? `<button type="button" class="s-op" data-act="trocarneg">${dic('trocar')}Trocar de negócio</button>` : ''}<button type="button" class="s-op" data-act="attapp">${dic('recarrega')}Atualizar o app</button><button type="button" class="s-op" data-act="sair">${dic('sair')}Sair</button><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div></div>
+    <div class="s-pop" id="s-conta" inert><p>${g ? `${seg().nome}${S.ass && !S.ass.assinatura ? '' : `, plano ${plano().nome}`}` : PAPEL[S.papel]}</p>${varios ? `<button type="button" class="s-op" data-act="trocarneg">${dic('trocar')}Trocar de negócio</button>` : ''}<button type="button" class="s-op" data-act="attapp">${dic('recarrega')}Atualizar o app</button><button type="button" class="s-op" data-act="sair">${dic('sair')}Sair</button><a class="feito" href="#inicio">feito com agenda<em>í</em></a></div></div>
     ${g ? `<div class="s-anc"><button type="button" class="s-criar" aria-expanded="false" aria-controls="s-novo">${dic('soma')}Criar</button><div class="s-pop" id="s-novo" inert><button type="button" class="s-op" data-act="novo">${dic('agenda')}Novo agendamento</button><button type="button" class="s-op" data-act="balcao">${dic('comanda')}Nova comanda</button><button type="button" class="s-op" data-act="fecharag">${dic('fechar')}Fechar horário</button></div></div>` : ''}
     <nav class="s-pil" aria-label="Telas"><div class="s-bolha"></div>${nav.map(([k, t]) => `<a href="#${k}" data-ir="${k}">${dic(k)}<span>${t}</span></a>`).join('')}</nav>
     ${g ? `<a class="s-link" href="${esc(linkPublico())}" target="_blank" rel="noopener">${dic('link')}Link de agendamento</a>` : ''}`;
@@ -808,7 +812,7 @@ function vPainel() {
   const colunas = (vals, labels, hi, fmtv, parcial = -1) => { const mx = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals)); return `<div class="vb">${vals.map((v, i) => `<div class="c"><i class="${i === hi ? 'hi' : ''} ${i === parcial ? 'parcial' : ''}" style="height:${Math.max(v ? 3 : 0, v / mx * 100)}%" tabindex="0" data-tip="${labels[i]}: ${fmtv(v)}" aria-label="${labels[i]}: ${fmtv(v)}">${(i === top || i === hi) && v ? `<em>${curto(v)}</em>` : ''}</i><span>${labels[i]}</span></div>`).join('')}</div>`; };
   const semDados = '<p class="mut" style="margin:0">Aparece assim que houver atendimentos concluídos.</p>';
   return head(`Olá, ${esc(S.biz.nome)}`, `<div class="ctl"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></div>`) +
-    (S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
+    (S.ass ? avisoAss() : S.biz.status === 'teste' && dono() ? `<div class="banner"><span>${dias > 0 ? `Teste grátis do plano ${plano().nome}: faltam ${dias} dias.` : 'Seu teste grátis terminou.'}</span><a class="btn s" href="#ajustes">Ver planos</a></div>` : '') +
     caixaLemb + boxSinais() + boxAbertas() + (vazio ? `<div class="box"><h3>Primeiros passos</h3><p style="margin:0">1. Confira seus <a href="#servicos">serviços e preços</a>. 2. Cadastre sua <a href="#equipe">equipe</a>. 3. Envie seu <a href="${esc(linkPublico())}" target="_blank" rel="noopener">link de agendamento</a> aos ${seg().cli.toLowerCase()}s. Os números abaixo se preenchem sozinhos conforme você marca os atendimentos como concluídos.</p></div>` : '') +
     `<h2 class="sec">Seu ${MES[+mm - 1]} até hoje</h2>
   <div class="kpis">
@@ -1050,7 +1054,7 @@ function vAgenda() {
   const d = ui.dia, dt = parse(d);
   const ctl = `<div class="ctl agctl"><span class="grp nav-dia"${ui.modo === 'livres' ? ' hidden' : ''}><button class="btn s" data-act="dia" data-id="-1" aria-label="Dia anterior">${ICO.esq}</button><input type="date" id="dia" value="${d}" aria-label="Dia"><button class="btn s" data-act="dia" data-id="1" aria-label="Próximo dia">${ICO.dir}</button><button class="btn s" data-act="hoje">Hoje</button></span><span class="grp"><span class="seg2"><button class="${ui.modo === 'dia' ? 'on' : ''}" aria-pressed="${ui.modo === 'dia'}" data-act="modo" data-id="dia">Dia</button><button class="${ui.modo === 'sem' ? 'on' : ''}" aria-pressed="${ui.modo === 'sem'}" data-act="modo" data-id="sem">Semana</button>${gestor() ? `<button class="${ui.modo === 'livres' ? 'on' : ''}" aria-pressed="${ui.modo === 'livres'}" data-act="modo" data-id="livres">Livres</button>` : ''}</span><button class="btn s ico" data-act="atualizar" aria-label="Atualizar agenda" title="Atualizar agenda">${ICO.atualizar}</button></span>${gestor() ? '<span class="grp acoes"><button class="btn" data-act="balcao">Nova comanda</button><button class="btn p" data-act="novo">Novo agendamento</button></span>' : S.meusServ.length ? '<span class="grp acoes">' + (S.catalogo.length ? '<button class="btn" data-act="balcao">Nova comanda</button>' : '') + '<button class="btn p" data-act="meunovo">Novo horário</button></span>' : ''}</div>`;
   if (!gestor() && !S.meuPro) return head('Minha agenda') + '<div class="box"><p style="margin:0">Seu acesso ainda não está ligado a um profissional. Fale com o administrador.</p></div>';
-  if (ui.modo === 'livres' && gestor()) return head('Agenda', ctl) + boxLivres();
+  if (ui.modo === 'livres' && gestor()) return head('Agenda', ctl) + avisoAss(true) + boxLivres();
   let body;
   if (ui.modo === 'dia') {
     body = cabDia(`${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]}`) + `<div class="agc">${S.equipe.map(p => { const as = S.ags.filter(a => a.data === d && a.pro === p.id).sort((a, b) => a.hora.localeCompare(b.hora)); const cs = S.fechado.filter(x => x.data === d && x.pro === p.id), tudo = [...as.map(a => [a.hora, agCard(a)]), ...cs.map(x => [x.hora, cursoCard(x)])].sort((a, b) => a[0].localeCompare(b[0])); return `<div class="agcol"><b class="agpro">${avatar(p, 'p')}${esc(p.nome)} <span class="mut" style="font-weight:400">· ${((n) => n === 1 ? '1 horário' : n + ' horários')(as.filter(a => a.status !== 'cancelado').length)}</span></b>${tudo.length ? tudo.map(x => x[1]).join('') : `<p class="mut" style="font-size:14px">${trabalha(p.id, d) ? 'Agenda livre' : 'Folga neste dia'}</p>`}</div>`; }).join('')}</div>`;
@@ -1058,7 +1062,7 @@ function vAgenda() {
     const ini = addD(d, -dt.getDay());
     body = cabDia(`${dBR(ini)} a ${dBR(addD(ini, 6))}`) + `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addD(ini, i), as = S.ags.filter(a => a.data === x && a.status !== 'cancelado').concat(S.fechado.filter((c, k, l) => c.data === x && !(c.bloq && l.findIndex(o => o.bloq === c.bloq && o.data === x) !== k)).map(c => ({ ...c, ehCurso: true }))).sort((a, b) => a.hora.localeCompare(b.hora)); return `<div class="d ${x === today() ? 'hoje' : ''}" data-act="verdia" data-id="${x}"><b>${DOW[i]} ${dBR(x)}</b>${as.map(a => a.bloq ? (b => `<div class="e curso fech">${b.ini ? bloqHora(b) + ' fechado' : 'Fechado'}${gestor() && S.equipe.length > 1 ? `: ${esc(b.pro ? bloqQuem(b).split(' ')[0] : 'toda a equipe')}` : b.ini ? '' : ' o dia todo'}</div>`)(byId('bloqs', a.bloq)) : a.ehCurso ? `<div class="e curso">${a.hora} às ${hm(tm(a.hora) + a.dur)} Curso: ${esc(a.nome)}</div>` : `<div class="e" style="${a.status === 'falta' ? 'border-left-color:var(--red)' : ''}">${a.hora} ${esc(byId('clientes', a.cli)?.nome.split(' ')[0])}</div>`).join('') || '<span class="mut" style="font-size:12px">Livre</span>'}</div>`; }).join('')}</div>`;
   }
-  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + body + (gestor() ? boxSinais() : '') + boxAbertas();
+  return head(gestor() ? 'Agenda' : 'Minha agenda', ctl) + avisoAss(true) + body + (gestor() ? boxSinais() : '') + boxAbertas();
 }
 const abasLemb = () => { const n = horaDeVoltar().filter(x => !x.avisado).length; return `<div class="seg2 abas" role="tablist"><button role="tab" aria-selected="${ui.lembAba !== 'voltar'}" class="${ui.lembAba !== 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="horarios">Horários marcados</button><button role="tab" aria-selected="${ui.lembAba === 'voltar'}" class="${ui.lembAba === 'voltar' ? 'on' : ''}" data-act="lembaba" data-id="voltar">Hora de voltar${n ? ` <span class="n">${n}</span>` : ''}</button></div>`; };
 function vLembretes() {
@@ -1109,7 +1113,7 @@ function vEquipe() {
   const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c + x.g }), { n: 0, v: 0, c: 0 });
   const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
   const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" aria-pressed="${dia}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" aria-pressed="${!dia}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
-  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.${dono() ? ' Dê acesso ao app para cada funcionário cuidar da própria agenda e das comandas dos atendimentos dele pelo celular. Ele não vê comissão, financeiro nem os atendimentos dos outros.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
+  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">${S.ass ? `${S.equipe.length} de ${S.ass.limite} pessoas na equipe.` : `Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.`}${dono() ? ' Dê acesso ao app para cada funcionário cuidar da própria agenda e das comandas dos atendimentos dele pelo celular. Ele não vê comissão, financeiro nem os atendimentos dos outros.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
   <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços. Abra um profissional para ver o dia a dia dele no mês.</p>`;
 }
 function vFin() {
@@ -1173,7 +1177,7 @@ function vAjustes() {
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
   ${boxSinal()}${boxFid()}${boxModelos()}${boxAuto()}
   <div class="box" id="aj-link"><h3 tabindex="-1">Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
-  ${dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
+  ${S.ass ? boxPlano() : dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
   <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxVersao() + boxExcluir();
 }
 
@@ -1320,14 +1324,14 @@ function modal(h) {
   const mb = $('#mbox');
   if ($('#modal').hidden) modal.volta = document.activeElement;
   mb.innerHTML = h; $('#modal').hidden = false;
-  for (const x of ['app', 'pub', 'land', 'auth']) $('#' + x).inert = true;
+  for (const x of ['app', 'pub', 'land', 'auth', 'bloq']) $('#' + x).inert = true;
   const t = mb.querySelector('h2'); if (t) { t.id = 'mtit'; mb.setAttribute('aria-labelledby', 'mtit'); } else mb.removeAttribute('aria-labelledby');
   mb.scrollTop = 0; mb.querySelector('input:not([type=hidden]):not(.sr),select,textarea,button')?.focus();
 }
 const close = () => {
   if ($('#modal').hidden) return;
   $('#modal').hidden = true; $('#mbox').innerHTML = '';
-  for (const x of ['app', 'pub', 'land', 'auth']) $('#' + x).inert = false;
+  for (const x of ['app', 'pub', 'land', 'auth', 'bloq']) $('#' + x).inert = false;
   const v = modal.volta; modal.volta = null;
   if (v && document.contains(v)) v.focus();
   else if (v?.dataset?.act) { const igual = document.querySelector(`:is(button,a,input,select)[data-act="${v.dataset.act}"]${v.dataset.id ? `[data-id="${v.dataset.id}"]` : ':not([data-id])'}`); (igual || $('#view h1'))?.focus(); }
@@ -1613,6 +1617,7 @@ function mExcluirConta() {
   const nomes = l => l.map(x => `<b>${esc(x.nome)}</b>`).join(', ');
   const itens = ['Seu login neste e-mail'];
   if (meus.length) itens.push(`${meus.length > 1 ? 'Os negócios' : 'O negócio'} ${nomes(meus)}, com agenda, clientes, serviços, equipe, financeiro, logo e fotos`, 'O link de agendamento e os cartões fidelidade, que param de funcionar', 'O acesso da equipe ao negócio, se houver');
+  if (S?.ass?.assinatura && !S.ass.assinatura.cancelada) itens.push('A assinatura, que é cancelada: nada mais será cobrado');
   if (outros.length) itens.push(`Seu acesso à equipe de ${nomes(outros)}. Os atendimentos e o seu cadastro continuam com o negócio`);
   modal(`<h2>Excluir conta?</h2><p style="margin-bottom:6px">Será apagado para sempre:</p><ul style="margin:0 0 12px;padding-left:20px;line-height:1.5">${itens.map(t => `<li>${t}</li>`).join('')}</ul>
   <p>Não dá para desfazer nem recuperar os dados. O e-mail ${esc(user?.email || '')} fica livre para criar uma conta nova.</p>
@@ -1621,10 +1626,120 @@ function mExcluirConta() {
   <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn perigo">Excluir para sempre</button></div></form>`);
 }
 
+/* ================= assinatura =================
+   S.ass = minha_assinatura() do banco; null enquanto a cobrança estiver desligada (aí o app fica como sempre foi).
+   Quem decide se está liberado é o banco; aqui só se mostra. O pagamento acontece na página do Asaas. */
+const planoAss = id => PLANOS.find(p => p.id === id) || PLANOS[1];
+const planosVenda = () => PLANOS.filter(p => p.preco > 0 && !p.fora);
+const itensPlano = p => [`Até ${p.pros} pessoas na equipe, contando você`, ...(p.id === 'equipe' ? [`Tudo o que o ${esc(planoAss('profissional').nome)} tem`] : ['Agenda e link de agendamento', 'Comandas, financeiro e cursos', 'Lembretes em um toque pelo WhatsApp', 'Sinal por Pix e cartão fidelidade'])];
+const diasAte = d => Math.round((parse(d) - parse(S.ass.hoje)) / 864e5);
+const emDias = n => n <= 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`;
+async function lerAssinatura() {
+  const antes = S.ass, r = await db.rpc('minha_assinatura', { p_negocio: S.biz.id });
+  if (r.error) { S.ass = antes || null; return; }   // sem resposta não bloqueia ninguém: o banco confere de novo ao gravar
+  S.ass = r.data?.ligada ? r.data : null; if (S.ass?.plano) S.biz.plano = S.ass.plano;
+}
+// situação em uma palavra: teste, ativa, tolerancia, cancelada, cortesia ou parada (motivo em .fim)
+function sitAss() {
+  const s = S.ass, a = s.assinatura;
+  if (s.cortesia) return { k: 'cortesia' };
+  if (!s.liberado) return { k: 'parada', fim: a?.cancelada ? 'cancelada' : a?.pago_ate ? 'atraso' : a?.fatura ? 'primeira' : 'teste' };
+  if (a?.cancelada) return { k: 'cancelada', ate: [a.pago_ate, s.teste_ate].filter(Boolean).sort().at(-1) };
+  if (a?.pago_ate && a.pago_ate < s.hoje && s.teste_ate < s.hoje) return { k: 'tolerancia', ate: addD(a.pago_ate, s.tolerancia) };
+  return a ? { k: 'ativa' } : { k: 'teste', ate: s.teste_ate };
+}
+const btFatura = (t = 'Pagar mensalidade') => `<button type="button" class="btn p" data-act="assfatura">${t}</button>`;
+// aviso no topo do Painel (sempre) e da Agenda (só quando está perto de parar)
+function avisoAss(agenda) {
+  if (!S.ass || !dono()) return '';
+  const s = sitAss(), a = S.ass.assinatura, n = s.ate ? diasAte(s.ate) : 99, faixa = (t, b) => `<div class="banner" role="status"><span>${t}</span>${b}</div>`, ver = '<a class="btn s" href="#ajustes" data-act="verplano">Ver planos</a>';
+  if (s.k === 'teste' && (!agenda || n <= 3)) return faixa(n > 0 ? `Teste grátis: ${n === 1 ? 'falta 1 dia' : `faltam ${n} dias`}. Tudo está liberado até ${dBR(s.ate)}.` : 'Seu teste grátis termina hoje. Assine para o app não ser pausado amanhã.', ver);
+  if (s.k === 'tolerancia') return faixa(`Sua mensalidade venceu em ${dBR(a.pago_ate)}. ${n > 0 ? `Pague até ${dBR(s.ate)} para o app não ser pausado.` : 'Hoje é o último dia antes da pausa.'}`, '<button type="button" class="btn s" data-act="assfatura">Pagar</button>');
+  if (s.k === 'cancelada' && n <= 7 && (!agenda || n <= 3)) return faixa(`Sua assinatura foi cancelada. O acesso termina ${emDias(n)}.`, ver);
+  if (s.k === 'ativa' && a.forma === 'pix' && a.fatura && diasAte(a.fatura.vence) <= 5 && !agenda) return faixa(`Sua mensalidade de ${brl(+a.fatura.valor)} vence ${emDias(diasAte(a.fatura.vence))}.`, '<button type="button" class="btn s" data-act="assfatura">Pagar com Pix</button>');
+  return '';
+}
+const cartaoPlano = p => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}"><h3>${esc(p.nome)}</h3><div class="pr">${brl(p.preco)}<small> /mês</small></div><ul>${itensPlano(p).map(i => `<li>${i}</li>`).join('')}</ul><button type="button" class="btn ${p.id === 'profissional' ? 'p' : ''}" data-act="assinar" data-id="${p.id}">Assinar ${esc(p.nome)}</button></div>`;
+const doisPlanos = () => ui.assinou === 'sim' ? '' : `<div class="plans dois">${planosVenda().map(cartaoPlano).join('')}</div>`;
+// depois de voltar da página de pagamento, o app espera o aviso do Asaas
+const boxEspera = () => !ui.assinou ? '' : `<div class="box ass-esp" role="status"><b>${ui.assinou === 'demora' ? 'O pagamento ainda não apareceu' : 'Confirmando o pagamento…'}</b><p class="mut">${ui.assinou === 'demora' ? 'Se você já pagou, ele costuma aparecer em poucos minutos. Não pague de novo.' : 'Isso costuma levar alguns segundos. Você não precisa fazer nada.'}</p>${ui.assinou === 'demora' ? '<button type="button" class="btn s" data-act="assconfere">Conferir agora</button>' : ''}</div>`;
+function esperaPagto() {
+  clearTimeout(esperaPagto.t); if (!S?.ass || !dono()) { ui.assinou = ''; return; }
+  const marca = () => { const a = S.ass?.assinatura; return a && !a.cancelada ? `${a.pago_ate || ''}${a.forma === 'cartao' && a.ligada ? '|c' : ''}` : ''; };
+  const antes = ui.assAntes ?? ''; ui.assinou = 'sim'; let n = 0; render();
+  const ve = async () => {
+    const id = S?.biz.id; await lerAssinatura(); if (!S || S.biz.id !== id) return;
+    if (S.ass && marca() && marca() !== antes) { ui.assinou = ''; lsDel(LS_ASS); render(); toast(S.ass.assinatura.pago_ate ? 'Pagamento confirmado. Obrigado!' : 'Assinatura feita. Obrigado!'); return; }
+    if (++n < 24) esperaPagto.t = setTimeout(ve, 5000); else { ui.assinou = 'demora'; render(); }
+  };
+  esperaPagto.t = setTimeout(ve, 1500);
+}
+const LS_ASS = 'agendai_assinando';   // o que já estava pago antes de abrir a página de pagamento
+function boxPlano() {
+  const s = sitAss(), a = S.ass.assinatura, tit = '<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2>';
+  if (s.k === 'cortesia') return `${tit}<div class="box"><b>Seu acesso está liberado</b><p class="mut" style="margin:4px 0 0">Você usa tudo, com até ${S.ass.limite} pessoas na equipe, e não paga nada.</p></div>`;
+  if (s.k === 'teste') { const n = diasAte(s.ate); return `${tit}<p class="mut">Seu teste grátis vai até ${dBR(s.ate)}${n > 0 ? `, ${n === 1 ? 'falta 1 dia' : `faltam ${n} dias`}` : ', hoje'}. Depois disso o app fica pausado até você assinar, e nada é apagado. Assinando antes, você não perde os dias que faltam.</p>${boxEspera()}${doisPlanos()}`; }
+  if (s.k === 'cancelada') return `${tit}<p class="mut">Assinatura cancelada: nada mais será cobrado. Você usa o app até ${dBR(s.ate)}. Se quiser continuar, assine de novo.</p>${boxEspera()}${doisPlanos()}`;
+  const p = planoAss(a.plano), f = a.fatura, pags = S.ass.pagamentos || [];
+  return `${tit}${boxEspera()}<div class="box"><dl class="dl"><dt>Plano</dt><dd>${esc(p.nome)}, até ${p.pros} pessoas</dd><dt>Valor</dt><dd>${brl(p.preco)} por mês</dd><dt>Pagamento</dt><dd>${a.forma === 'pix' ? 'Pix, uma cobrança por mês' : 'Cartão, automático todo mês'}</dd>${a.pago_ate ? `<dt>Pago até</dt><dd>${dBR(a.pago_ate)}</dd>` : ''}${f ? `<dt>${a.pago_ate ? 'Próxima mensalidade' : 'Primeira mensalidade'}</dt><dd>${brl(+f.valor)}, ${f.vence < S.ass.hoje ? 'venceu' : 'vence'} em ${dBR(f.vence)}</dd>` : ''}</dl>
+  ${s.k === 'tolerancia' ? `<p style="margin:14px 0 0">A mensalidade está atrasada. O app funciona até ${dBR(s.ate)} e depois fica pausado.</p>` : ''}
+  <div class="acts" style="margin-top:16px">${f && (a.forma === 'pix' || f.vence < S.ass.hoje) ? btFatura(a.forma === 'pix' ? 'Pagar com Pix' : 'Pagar mensalidade') : ''}<button type="button" class="btn" data-act="asscancela">Cancelar assinatura</button></div>
+  ${pags.length ? `<details style="margin-top:14px"><summary>Pagamentos</summary>${pags.map(x => `<div class="row"><div class="g"><b>${brl(+x.valor)}</b><small>vencimento ${dBR(x.vence)}</small></div><span class="mut">${x.status === 'pago' ? 'Pago' : 'Devolvido'}</span></div>`).join('')}</details>` : ''}</div>${planosVenda().filter(x => x.id !== a.plano).map(x => `<div class="box bl-fat"><div><h3 style="margin:0">${esc(x.nome)}</h3><p>${brl(x.preco)} por mês, até ${x.pros} pessoas na equipe</p></div><button type="button" class="btn" data-act="asstroca" data-id="${x.id}">Mudar para ${esc(x.nome)}</button></div>`).join('')}`;
+}
+// tela inteira quando o acesso está pausado: não há menu, só o que ajuda a voltar ou a sair com os dados
+function renderBloq() {
+  const b = S.biz, c = $('#bloq'), s = sitAssFunc(), a = S.ass.assinatura; document.title = `Acesso pausado · ${b.nome}`;
+  const sair = `${S.lista.length > 1 ? '<button type="button" class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button type="button" class="btn" data-act="sair">Sair</button>`, topo = `<div class="bl-top">${marcaHtml(b.nome, b.logo, '#painel')}</div>`;
+  if (!dono()) { c.innerHTML = `${topo}<h1 tabindex="-1">Acesso pausado</h1><p class="bl-sub">O app de ${esc(b.nome)} está pausado. Fale com o administrador do negócio para voltar a usar. Seus horários e atendimentos continuam guardados.</p><div class="acts">${sair}</div>`; return; }
+  const [t, sub] = { teste: ['Seu teste grátis terminou', 'Escolha um plano para continuar usando.'], primeira: ['Falta pagar a primeira mensalidade', 'Seu teste terminou. Assim que o pagamento entrar, o app volta a funcionar sozinho.'], atraso: ['A mensalidade está atrasada', 'Assim que você assinar de novo e pagar, o app volta a funcionar sozinho.'], cancelada: ['Sua assinatura terminou', 'Para voltar a usar, escolha um plano.'] }[s.fim];
+  c.innerHTML = `${topo}<h1 tabindex="-1">${t}</h1><p class="bl-sub">${sub} Sua agenda, seus clientes e seu histórico estão guardados.</p>
+  ${boxEspera()}${s.fim === 'primeira' ? `<div class="box bl-fat"><div><b>${brl(+a.fatura.valor)}</b><p class="mut">Plano ${esc(planoAss(a.plano).nome)}, ${a.forma === 'pix' ? 'Pix' : 'cartão'}</p></div>${btFatura(a.forma === 'pix' ? 'Pagar com Pix' : 'Pagar')}</div><h2 class="sec">Ou escolha outro plano</h2>` : ''}
+  ${doisPlanos()}
+  <p class="bl-nota">Enquanto o app está pausado, seu link de agendamento não recebe horários novos.</p>
+  <div class="bl-fim"><h2 class="sec">Seus dados</h2><p class="mut">Baixe a lista de clientes e o histórico de atendimentos. Os arquivos abrem no Excel e no Google Planilhas.</p><div class="acts"><button type="button" class="btn" data-act="csv" data-id="clientes">Baixar clientes</button><button type="button" class="btn" data-act="csv" data-id="atendimentos">Baixar atendimentos</button></div>
+  <h2 class="sec">Conta</h2><p class="mut">${esc(user?.email || '')}</p><div class="acts">${sair}<button type="button" class="btn perigo" data-act="excluirconta">Excluir conta</button></div></div>`;
+}
+const sitAssFunc = () => dono() ? sitAss() : { k: 'parada', fim: 'teste' };
+// Básico com mais gente do que cabe: a pessoa escolhe quem sai antes de assinar
+function mEquipeCabe(id) {
+  const p = planoAss(id), maior = planosVenda().find(x => x.pros >= S.equipe.length);
+  modal(`<h2>${S.equipe.length} pessoas na equipe</h2><p>O plano ${esc(p.nome)} vai até ${p.pros}. ${maior ? `Para manter todo mundo, assine o ${esc(maior.nome)}. ` : ''}Para assinar o ${esc(p.nome)}, remova ${S.equipe.length - p.pros === 1 ? '1 pessoa' : `${S.equipe.length - p.pros} pessoas`}. Os atendimentos de quem sair continuam guardados.</p>${S.equipe.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b></div>${x.uid === user.id ? '<span class="mut">Você</span>' : `<button type="button" class="btn s" data-act="asstira" data-id="${p.id}|${x.id}" aria-label="Remover ${esc(x.nome)}">Remover</button>`}</div>`).join('')}<div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Voltar</button>${maior ? `<button type="button" class="btn p" data-act="assinar" data-id="${maior.id}">Assinar ${esc(maior.nome)}</button>` : ''}</div>`);
+}
+function mAssinar(id) {
+  const p = planoAss(id); if (S.equipe.length > p.pros) { mEquipeCabe(id); return; }
+  const s = S.ass, livre = [s.teste_ate, s.assinatura?.pago_ate].filter(Boolean).sort().at(-1), vence = livre > s.hoje ? livre : s.hoje, depois = vence > s.hoje;
+  modal(`<h2>Assinar ${esc(p.nome)}</h2><p class="mut" style="margin-top:-6px">${brl(p.preco)} por mês, até ${p.pros} pessoas. ${depois ? `A primeira mensalidade vence em ${dBR(vence)}.` : 'O app volta a funcionar assim que o pagamento entrar.'} Você cancela quando quiser, em Ajustes.</p>
+  <form data-form="assinar" data-id="${p.id}"><fieldset class="ass-f"><legend>Como quer pagar?</legend><label class="ass-op"><input type="radio" name="forma" value="pix" checked><span><b>Pix</b><small>Você paga uma cobrança por mês</small></span></label><label class="ass-op"><input type="radio" name="forma" value="cartao"><span><b>Cartão de crédito</b><small>Cobrado sozinho todo mês</small></span></label></fieldset>
+  <label for="as-nome">Nome de quem vai pagar</label><input id="as-nome" name="nome" required minlength="3" maxlength="100" autocomplete="name">
+  <label for="as-doc">CPF ou CNPJ</label><input id="as-doc" name="documento" required inputmode="numeric" maxlength="18" autocomplete="off" aria-describedby="as-d"><p class="mut" id="as-d" style="font-size:13px;margin:6px 0 0">Só para emitir a cobrança. O pagamento é feito na página do Asaas, e nós não guardamos seu documento nem os dados do cartão.</p>
+  <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Voltar</button><button class="btn p">Ir para o pagamento</button></div></form>`);
+}
+async function pedeAss(acao, mais) {
+  const { data, error } = await db.functions.invoke('assinatura', { body: { acao, negocio: S.biz.id, ...mais } });
+  if (!error) return data || {};
+  let j = null; try { j = await error.context.json(); } catch (e) { j = null; }
+  return { erro: j?.erro || 'Não foi possível falar com o serviço de pagamento. Confira a internet e tente de novo.' };
+}
+const abrePagto = url => { const a = S.ass?.assinatura; lsSet(LS_ASS, a && !a.cancelada ? `${a.pago_ate || ''}${a.forma === 'cartao' && a.ligada ? '|c' : ''}` : ''); location.href = url; };
+// planilha com ; e BOM (Excel em português); célula que começa com = + - @ vira texto
+const csvTxt = l => '\ufeff' + l.map(r => r.map(x => { x = String(x ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return /[";\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; }).join(';')).join('\r\n');
+async function baixarCsv(q0) {
+  const n = S.biz.id, num = v => (+v || 0).toFixed(2).replace('.', ',');
+  let l;
+  if (q0 === 'clientes') l = [['Nome', 'Telefone', 'Nascimento', 'Ficha', 'Anotações'], ...(await todas(() => db.from('clientes').select('nome,telefone,nascimento,ficha,notas').eq('negocio_id', n).order('nome'))).map(c => [c.nome, c.telefone, c.nascimento ? dBR(c.nascimento) : '', c.ficha, c.notas])];
+  else {
+    const [ags, cl, sv, pr] = await Promise.all([todas(() => db.from('agendamentos').select('*').eq('negocio_id', n).order('inicio')), todas(() => db.from('clientes').select('id,nome,telefone').eq('negocio_id', n)), todas(() => db.from('servicos').select('id,nome').eq('negocio_id', n)), todas(() => db.from('profissionais').select('id,nome').eq('negocio_id', n))]);
+    const m = x => new Map(x.map(y => [y.id, y])), C = m(cl), V = m(sv), R = m(pr), sit = { marcado: 'Marcado', concluido: 'Concluído', falta: 'Faltou', cancelado: 'Cancelado' };
+    l = [['Data', 'Hora', 'Cliente', 'Telefone', 'Serviço', 'Profissional', 'Situação', 'Valor', 'Desconto', 'Pago'], ...ags.map(a => { const q = local(a.inicio), c = C.get(a.cliente_id); return [q.data.split('-').reverse().join('/'), q.hora, c?.nome, c?.telefone, V.get(a.servico_id)?.nome, R.get(a.profissional_id)?.nome, sit[a.status] || a.status, num(a.valor), num(a.desconto), a.pago ? 'Sim' : 'Não']; })];
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvTxt(l)], { type: 'text/csv;charset=utf-8' })); a.download = `${q0}-${slugify(S.biz.nome)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`${l.length - 1} ${q0 === 'clientes' ? 'clientes' : 'atendimentos'} no arquivo`);
+}
+
 /* ================= render / rotas ================= */
 const VIEWS = { painel: vPainel, agenda: vAgenda, lembretes: vLembretes, clientes: vClientes, servicos: vServicos, equipe: vEquipe, financeiro: vFin, cursos: vCursos, cursosfin: vCursosFin, ajustes: vAjustes };
 const PAI = { cursosfin: 'cursos' };   // tela que fica dentro de outra no menu
-const show = id => { for (const x of ['land', 'app', 'pub', 'auth']) $('#' + x).hidden = x !== id; };
+const show = id => { for (const x of ['land', 'app', 'pub', 'auth', 'bloq']) $('#' + x).hidden = x !== id; };
 function render() {
   if (K.token) { show('pub'); renderCartao(); return; }
   if (SN.id) { show('pub'); renderSinal(); return; }
@@ -1642,6 +1757,7 @@ function render() {
   if (!user) { show('auth'); renderAuth(r === 'cadastro' ? 'cadastro' : 'entrar'); return; }
   if (ui.recuperar) { show('auth'); renderAuth('novasenha'); return; }
   if (semNegocio || !S) { show('auth'); renderAuth('negocio'); return; }
+  if (S.ass && !S.ass.liberado) { const novo = $('#bloq').hidden; show('bloq'); renderBloq(); render.rota = null; if (novo) { scrollTo(0, 0); if ($('#modal').hidden) $('#bloq h1').focus({ preventScroll: true }); } return; }
   if (!VIEWS[r] || !NAV().some(([k]) => k === (PAI[r] || r))) { r = NAV()[0][0]; history.replaceState(null, '', '#' + r); }
   // quem estava com o foco na tela: ao redesenhar, o foco volta para o mesmo botão (ou para o título)
   const ant = document.activeElement, eraView = ant && ant !== document.body && $('#view').contains(ant) ? { act: ant.dataset?.act, id: ant.dataset?.id, elId: ant.id } : null;
@@ -1773,7 +1889,7 @@ const A = {
   trocarneg() { modal(`<h2>Trocar de negócio</h2>${S.lista.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b><small>${PAPEL[x.papel]}</small></div>${x.id === S.biz.id ? '<span class="chip concluido">Aberto</span>' : `<button class="btn s p" data-act="abrirneg" data-id="${x.id}">Abrir</button>`}</div>`).join('')}<div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Fechar</button></div>`); },
   async abrirneg(id) { close(); lsSet(LS_NEG, id); carregando = true; render(); try { await carregarNegocio(); } catch (e) { falha(erroMsg(e)); } carregando = false; go('painel'); },
   async verconvite() { carregando = true; render(); try { await carregarNegocio(); } catch (e) { falha(erroMsg(e)); } carregando = false; if (semNegocio) toast('Nenhum convite para ' + user.email + ' ainda'); go('painel'); },
-  pro(id) { if (!id && S.equipe.length >= plano().pros) { modal(`<h2>Limite do plano</h2><p>O plano ${plano().nome} permite até ${plano().pros} profissional${plano().pros > 1 ? 'is' : ''}. Mude de plano para adicionar mais pessoas.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><a class="btn p" href="#ajustes">Ver planos</a></div>`); return; } mPro(id); },
+  pro(id) { if (!id && S.equipe.length >= (S.ass?.limite || plano().pros)) { modal(`<h2>Limite do plano</h2><p>O plano ${plano().nome} permite até ${S.ass?.limite || plano().pros} pessoas na equipe. Mude de plano para adicionar mais pessoas.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><a class="btn p" href="#ajustes">Ver planos</a></div>`); return; } mPro(id); },
   delcli() { const id = $('#mbox form').dataset.id; confirmar('Excluir cadastro?', 'O cadastro e todo o histórico de agendamentos dele serão apagados. Não dá para desfazer.', 'delcliok', id, 'Excluir cadastro', true); },
   async delcliok(id) { close(); if (await q(db.from('clientes').delete().eq('id', id))) await recarregar(); },
   async delsrv() { const id = $('#mbox form').dataset.id, nome = byId('servicos', id)?.nome || 'Serviço'; close(); if (await q(db.from('servicos').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido`, { desfazer: () => volta('servicos', id, `${nome} voltou`) }); await recarregar(); } },
@@ -1796,6 +1912,23 @@ const A = {
   async copylink() { const l = linkPublico(); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
   async sair() { await db.auth.signOut(); },
   trocasenha() { modal(`<h2>Trocar senha</h2>${formSenha()}<div class="acts" style="margin-top:8px"><button class="btn" data-act="close">Cancelar</button></div>`); },
+  assinar: id => mAssinar(id),
+  verplano() { go('ajustes'); setTimeout(() => A.irpara('aj-plano'), 60); },
+  async asstira(x) {
+    const [pl, id] = x.split('|'), nome = byId('equipe', id)?.nome || 'Profissional';
+    if (!await q(db.from('profissionais').update({ ativo: false }).eq('id', id))) return;
+    toast(`${nome} removido da equipe`); await carregarTudo(); render(); mAssinar(pl);
+  },
+  async assfatura(_, b) { if (b.disabled) return; b.disabled = true; const r = await pedeAss('fatura'); b.disabled = false; if (r.url) abrePagto(r.url); else toast(r.erro, { erro: true }); },
+  asstroca(id) {
+    const p = planoAss(id), at = planoAss(S.ass.assinatura.plano), f = S.ass.assinatura.fatura; if (S.equipe.length > p.pros) { modal(`<h2>${S.equipe.length} pessoas na equipe</h2><p>O plano ${esc(p.nome)} vai até ${p.pros}. Remova ${S.equipe.length - p.pros === 1 ? '1 pessoa' : `${S.equipe.length - p.pros} pessoas`} na tela Equipe antes de mudar.</p><div class="acts"><button type="button" class="btn" data-act="close">Voltar</button><a class="btn p" href="#equipe">Ir para Equipe</a></div>`); return; }
+    confirmar(`Mudar para ${esc(p.nome)}?`, `O plano muda agora, para até ${p.pros} pessoas. A mensalidade passa de ${brl(at.preco)} para ${brl(p.preco)} a partir da próxima cobrança${f && f.vence >= S.ass.hoje ? `, em ${dBR(f.vence)}` : ''}.`, 'asstrocaok', id, `Mudar para ${esc(p.nome)}`);
+  },
+  async asstrocaok(id, b) { b.disabled = true; const r = await pedeAss('trocar', { plano: id }); close(); if (r.erro) { toast(r.erro, { erro: true }); return; } await lerAssinatura(); render(); toast(`Agora você está no plano ${planoAss(id).nome}`); },
+  asscancela() { const a = S.ass.assinatura, ate = [a.pago_ate, S.ass.teste_ate].filter(Boolean).sort().at(-1); confirmar('Cancelar assinatura?', `Nada mais será cobrado. ${ate >= S.ass.hoje ? `Você continua usando até ${dBR(ate)}; depois disso` : 'O app fica pausado agora, e'} ninguém mais marca horário até você assinar de novo. Seus dados ficam guardados.`, 'asscancelaok', '', 'Cancelar assinatura', true); },
+  async asscancelaok(_, b) { b.disabled = true; const r = await pedeAss('cancelar'); close(); if (r.erro) { toast(r.erro, { erro: true }); return; } await lerAssinatura(); render(); toast('Assinatura cancelada. Nada mais será cobrado.'); },
+  assconfere: () => esperaPagto(),
+  async csv(id, b) { b.disabled = true; try { await baixarCsv(id); } catch (e) { toast(erroMsg(e), { erro: true }); } b.disabled = false; },
   excluirconta: () => mExcluirConta(),
   authvoltar(r) { ui.confirmar = ''; go(r); },
   cvsair() { CV.fora = true; conviteEmail = ''; go('entrar'); },
@@ -1909,11 +2042,22 @@ const F = {
     toast('Senha nova salva');
     if (recuperando) { history.replaceState(null, '', location.pathname + '#painel'); render(); }
   },
+  async assinar(v, id) {
+    const r = await pedeAss('assinar', { plano: id, forma: v.forma, nome: v.nome.trim(), documento: v.documento, volta: location.origin + location.pathname });
+    if (r.erro) { falha(r.erro, /CPF/.test(r.erro) ? '[name=documento]' : /nome completo/.test(r.erro) ? '[name=nome]' : null); return; }
+    if (r.url) { abrePagto(r.url); return; }
+    await lerAssinatura(); close(); render(); toast('A cobrança está sendo preparada. Toque em Pagar em um minuto.');
+  },
   async excluirconta(v) {
     if (!v.ciente) { falha('Marque a caixinha para confirmar', '[name=ciente]'); return; }
     // confere a senha (o banco também exige que ela tenha sido digitada agora há pouco)
     const { error } = await db.auth.signInWithPassword({ email: user.email, password: v.senha });
     if (error) { /Invalid login credentials/i.test(error.message) ? falha('Senha incorreta', '[name=senha]') : falha(erroMsg(error)); return; }
+    // assinatura valendo: cancela primeiro, para a cobrança não continuar depois que a conta some
+    for (const n of S?.ass ? S.lista.filter(x => x.papel === 'dono') : []) {
+      const { data, error } = await db.rpc('minha_assinatura', { p_negocio: n.id }); if (error) { falha(erroMsg(error)); return; }
+      if (data?.assinatura && !data.assinatura.cancelada) { const r = await pedeAss('cancelar', { negocio: n.id }); if (r.erro) { falha('Não deu para cancelar a assinatura, então nada foi apagado. ' + r.erro); return; } }
+    }
     // logos e fotos saem antes: depois que a conta some, ninguém mais tem permissão para apagar
     for (const n of (S?.lista || []).filter(x => x.papel === 'dono')) {
       for (;;) {
@@ -2360,6 +2504,7 @@ async function aoMudarSessao(session) {
   catch (e) { falha(erroMsg(e)); console.error(e); }
   carregando = false;
   const r = location.hash.slice(1);
+  if (user && voltouPagto && S && !aoMudarSessao.pg) { aoMudarSessao.pg = true; history.replaceState(null, '', location.pathname + '#ajustes'); ui.assAntes = lsGet(LS_ASS) || ''; if (S.ass) { esperaPagto(); setTimeout(() => $('#aj-plano')?.scrollIntoView({ block: 'start' }), 100); return; } }
   if (user && conviteParam) history.replaceState(null, '', location.pathname + location.hash);
   if (user && ['entrar', 'cadastro', ''].includes(r)) go('painel'); else render();
   setTimeout(veVersao, 3000);
@@ -2414,5 +2559,12 @@ async function atualizarApp() {
     location.reload();
   } catch (e) { atualizarApp.vai = false; toast('Não deu para atualizar agora. Confira a internet e tente de novo.', { erro: true }); }
 }
-document.addEventListener('visibilitychange', () => veVersao()); addEventListener('pageshow', () => veVersao()); setInterval(veVersao, 15 * 60000);
+// ao voltar para o app, confere se o acesso mudou (pagou em outro aparelho, prazo acabou)
+let assEm = 0;
+async function veAssinatura() {
+  if (document.hidden || !S?.ass || ui.assinou === 'sim' || Date.now() - assEm < 60000) return; assEm = Date.now();
+  const neg = S.biz.id, antes = JSON.stringify(S.ass); await lerAssinatura(); if (!S || S.biz.id !== neg || JSON.stringify(S.ass) === antes) return;
+  const abriu = !JSON.parse(antes).liberado && S.ass?.liberado; if (abriu) await recarregar(); else if ($('#modal').hidden || !S.ass?.liberado) render();
+}
+document.addEventListener('visibilitychange', () => { veVersao(); veAssinatura(); }); addEventListener('pageshow', () => veVersao()); setInterval(veVersao, 15 * 60000);
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

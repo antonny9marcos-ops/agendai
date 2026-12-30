@@ -44,14 +44,14 @@ test('Pix: cria cliente, assinatura e devolve a primeira cobrança', async () =>
   const m = mundo(), r = await m.assina(); assert.equal(r.url, 'https://asaas/i/1');
   assert.deepEqual(m.fez('POST', '/customers')[0][2], { name: 'Ana Souza', cpfCnpj: CPF, email: 'd@x', externalReference: NEG, notificationDisabled: true });
   const s = m.fez('POST', '/subscriptions')[0][2]; assert.equal(s.value, 19.99); assert.equal(s.nextDueDate, '2027-01-10'); assert.equal(s.billingType, 'PIX'); assert.equal(s.callback.successUrl, 'https://agendai.wiki.br/?assinou=1#ajustes');
-  assert.equal(m.ass.assinatura_ref, 'sub_1'); assert.equal(m.ass.cliente_ref, 'cus_1'); assert.equal(m.preso, false);
+  assert.equal(m.ass.assinatura_ref, 'sub_1'); assert.equal(m.ass.cliente_ref, 'cus_1'); assert.equal(m.ass.cancelada, false); assert.equal(m.preso, false);
   assert.ok(!JSON.stringify(m.rpcs).includes(CPF), 'CPF não vai para o nosso banco');
 });
 test('quem assina antes do fim do teste não perde dias', async () => { const m = mundo({ ctx: { teste_ate: '2027-01-20' } }); await m.assina(); assert.equal(m.fez('POST', '/subscriptions')[0][2].nextDueDate, '2027-01-20'); });
 test('cartão: página do Asaas, sem dado de cartão aqui', async () => {
   const m = mundo(), r = await m.assina({ forma: 'cartao', plano: 'equipe' }); assert.equal(r.url, 'https://asaas/chk_1');
   const k = m.fez('POST', '/checkouts')[0][2]; assert.deepEqual(k.chargeTypes, ['RECURRENT']); assert.equal(k.items[0].value, 39.99); assert.equal(k.customer, 'cus_1'); assert.match(k.subscription.nextDueDate, /^2027-01-10 \d\d:/);
-  assert.equal(m.ass.checkout_ref, 'chk_1'); assert.equal(m.ass.assinatura_ref, null);
+  assert.equal(m.ass.checkout_ref, 'chk_1'); assert.equal(m.ass.assinatura_ref, null); assert.equal(m.ass.cancelada, true, 'só vira assinante quando paga');
 });
 test('ambiente: só vai para o de verdade com "producao"', async () => {
   for (const [a, h] of [[undefined, 'api-sandbox.asaas.com'], ['sandbox', 'api-sandbox.asaas.com'], ['producao', 'api.asaas.com']]) { const m = mundo({ ambiente: a }); await m.assina(); assert.ok(m.asaas.every(x => new URL(x[3]).host === h)); }

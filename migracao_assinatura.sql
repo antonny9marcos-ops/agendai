@@ -89,6 +89,8 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if coalesce(auth.jwt() ->> 'role', '') in ('authenticated', 'anon')
      and coalesce(current_setting('agendai.convite', true), '') <> 'sim'   -- aceitar convite e excluir conta
+     -- tirar alguém da equipe continua permitido: quem quer o plano menor precisa caber nele
+     and not (tg_table_name = 'profissionais' and tg_op = 'UPDATE' and to_jsonb(new) ->> 'ativo' = 'false' and to_jsonb(new) - 'ativo' = to_jsonb(old) - 'ativo')
      and not public.acesso_liberado(new.negocio_id) then
     raise exception 'O acesso deste negócio está pausado. Para continuar, o administrador precisa assinar um plano.' using errcode = 'P0001';
   end if;
@@ -179,7 +181,7 @@ begin
   return jsonb_build_object('ligada', public.assinatura_ligada(p_negocio), 'liberado', public.acesso_liberado(p_negocio), 'cortesia', n.cortesia, 'hoje', v_hoje,
     'plano', n.plano_id, 'teste_ate', n.teste_ate, 'limite', public.limite_equipe(p_negocio), 'tolerancia', c.tolerancia_dias,
     'assinatura', case when a.negocio_id is not null and (a.assinatura_ref is not null or a.pago_ate is not null) then jsonb_build_object(
-      'plano', a.plano_id, 'forma', a.forma, 'pago_ate', a.pago_ate, 'cancelada', a.cancelada_em is not null,
+      'plano', a.plano_id, 'forma', a.forma, 'pago_ate', a.pago_ate, 'cancelada', a.cancelada_em is not null, 'ligada', a.assinatura_ref is not null,
       'fatura', (select jsonb_build_object('valor', p.valor, 'vence', p.vence, 'url', p.fatura_url) from public.pagamentos_assinatura p
                  where p.negocio_id = p_negocio and p.assinatura_ref = a.assinatura_ref and p.status in ('pendente', 'falhou') order by p.vence limit 1)) end,
     'pagamentos', (select coalesce(jsonb_agg(jsonb_build_object('valor', t.valor, 'status', t.status, 'vence', t.vence, 'ate', t.periodo_fim) order by t.vence desc), '[]'::jsonb)
@@ -236,24 +238,29 @@ end $$;
 -- Aviso do Asaas. Devolve o que foi feito, só para o registro.
 create or replace function public.assinatura_evento(p_id text, p_tipo text, p jsonb)
 returns text language plpgsql security definer set search_path = '' as $$
-declare a public.assinaturas; v_sub text; v_st text; v_vence date; v_ant text; v_res text := 'ok';
+declare a public.assinaturas; v_sub text; v_st text; v_vence date; v_ant text; v_res text := 'ok'; v_nova boolean;
 begin
   insert into public.assinatura_eventos (id, tipo) values (p_id, p_tipo) on conflict do nothing;
   if not found then return 'repetido'; end if;
 
   select * into a from public.assinaturas where cliente_ref = p ->> 'customer' for update;
+  -- no cartão, a assinatura nasce no Asaas depois que a pessoa paga: o primeiro aviso dela é que a liga ao negócio.
+  -- Aviso atrasado de uma assinatura antiga (já tem cobrança guardada aqui) não conta.
+  v_sub := case when p_tipo like 'SUBSCRIPTION_%' then p ->> 'id' else p ->> 'subscription' end;
+  v_nova := a.assinatura_ref is null and a.forma = 'cartao' and v_sub is not null
+    and p_tipo in ('SUBSCRIPTION_CREATED', 'PAYMENT_CREATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED')
+    and not exists (select 1 from public.pagamentos_assinatura x where x.negocio_id = a.negocio_id and x.assinatura_ref = v_sub);
   if a.negocio_id is null then v_res := 'cliente desconhecido';
 
   elsif p_tipo like 'SUBSCRIPTION_%' then
-    v_sub := p ->> 'id';
-    if p_tipo = 'SUBSCRIPTION_CREATED' and a.assinatura_ref is null then
+    if v_nova then
       update public.assinaturas set assinatura_ref = v_sub, cancelada_em = null where negocio_id = a.negocio_id;
     elsif p_tipo in ('SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED') and a.assinatura_ref = v_sub then
       update public.assinaturas set cancelada_em = coalesce(cancelada_em, now()) where negocio_id = a.negocio_id;
     else v_res := 'sem efeito'; end if;
 
   elsif p_tipo like 'PAYMENT_%' and p ->> 'subscription' is not null then
-    v_sub := p ->> 'subscription'; v_vence := (p ->> 'dueDate')::date;
+    v_vence := (p ->> 'dueDate')::date;
     v_st := case
       when p_tipo in ('PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED') then 'pago'
       when p_tipo in ('PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED') then 'estornado'
@@ -262,10 +269,9 @@ begin
       when p_tipo in ('PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_RESTORED') then 'pendente' end;
     if v_st is null then v_res := 'sem efeito';
     else
-      -- no cartão, a assinatura nasce no Asaas depois que a pessoa paga: é aqui que ela é ligada ao negócio
-      if a.assinatura_ref is null then
+      if v_nova then
         update public.assinaturas set assinatura_ref = v_sub, cancelada_em = null where negocio_id = a.negocio_id;
-      elsif a.assinatura_ref <> v_sub then v_res := 'outra assinatura'; end if;
+      elsif a.assinatura_ref is distinct from v_sub then v_res := 'outra assinatura'; end if;
       select status into v_ant from public.pagamentos_assinatura where gateway = 'asaas' and gateway_ref = p ->> 'id';
       -- avisos fora de ordem: "criada", "alterada" ou "vencida" não desfazem um pagamento que já entrou
       if v_ant in ('pago', 'estornado') and v_st in ('pendente', 'falhou', 'cancelado') then v_st := v_ant; end if;

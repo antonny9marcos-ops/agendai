@@ -98,7 +98,8 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
       const pessoa = { name: nome, cpfCnpj: doc, email: c.email, externalReference: neg, notificationDisabled: true };
       let cus = a?.cliente_ref; if (cus && (await asaas('PUT', `/customers/${cus}`, pessoa)).some) cus = null;
       if (!cus) cus = (await asaas('POST', '/customers', pessoa)).id;
-      await grava({ plano_id: b.plano, forma: b.forma, cliente_ref: cus, assinatura_ref: null, checkout_ref: null, cancelada: false });
+      // até a nova assinatura existir, fica como cancelada: quem desiste na página de pagamento não vira assinante
+      await grava({ plano_id: b.plano, forma: b.forma, cliente_ref: cus, assinatura_ref: null, checkout_ref: null, cancelada: true });
 
       // quem assina antes do fim do teste (ou do que já pagou) não perde os dias que faltam
       const vence = [c.hoje, c.teste_ate, a?.pago_ate].filter(Boolean).sort().at(-1);
@@ -114,7 +115,7 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
         return { url: k.link || `https://${real() ? '' : 'sandbox.'}asaas.com/checkoutSession/show?id=${k.id}` };
       }
       const s = await asaas('POST', '/subscriptions', { customer: cus, billingType: 'PIX', value: valor, nextDueDate: vence, cycle: 'MONTHLY', description: texto, externalReference: neg, callback: { successUrl: `${site}?assinou=1#ajustes`, autoRedirect: true } });
-      await grava({ assinatura_ref: s.id });
+      await grava({ assinatura_ref: s.id, cancelada: false });
       const url = await faturaDe(s.id, 4);
       return url ? { url } : { ok: true, espera: true };
     } finally { await grava({ solta: true }).catch(e => console.error(e.message)); }
