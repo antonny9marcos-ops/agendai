@@ -1,6 +1,6 @@
 -- Fechar a agenda: o dia todo, vários dias ou só um horário (pedido do usuário em 30/12/2026).
 -- O administrador fecha para toda a equipe ou para uma profissional; a profissional fecha só a própria agenda.
--- Fechar não cancela quem já está marcado: só para de oferecer o horário. Aplicar depois de migracao_dias_fechados.sql.
+-- Fechar não cancela quem já está marcado: só para de oferecer o horário. Aplicada no banco real em 30/12/2026, depois de migracao_dias_fechados.sql.
 create table public.bloqueios (
   id uuid primary key default gen_random_uuid(),
   negocio_id uuid not null references public.negocios(id) on delete cascade,
