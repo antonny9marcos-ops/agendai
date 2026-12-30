@@ -9,7 +9,8 @@ Este arquivo carrega o histórico do projeto, que começou em conversas no claud
 
 ## Onde paramos (29/12/2026)
 Quando o usuário chamar para voltar ao Agendaí, contar este resumo em linguagem simples e perguntar por onde seguir. Atualizar esta seção ao fim de cada etapa.
-- **Retomar por aqui:** (1) o usuário segue o vídeo de instalação num iPhone e num Android de verdade; se um botão tiver outro nome, corrigir o vídeo; (2) testar com link de verdade o sinal (ligar em Ajustes, marcar pelo link, pagar, confirmar), o convite e o novo acesso da equipe; (3) depois, perguntar se segue para os dois vídeos completos ou para os lembretes com a Meta.
+- **Retomar por aqui: sistema de assinatura (pedido em 30/12/2026; o usuário mandou salvar para continuar no dia seguinte).** Nada construído ainda. Decidido: Asaas com o CPF dele; quem não paga cai no plano grátis depois de 5 dias. Falta a resposta dele: pago libera tudo e o grátis fica só com agenda, link e clientes (recomendado), ou sem plano grátis. Plano completo: `docs/planos/assinatura.md`. O teste da Marli vai até 07/01/2027, mas nada bloqueia nesse dia.
+- **Testes que faltam:** (1) o usuário segue o vídeo de instalação num iPhone e num Android de verdade; se um botão tiver outro nome, corrigir o vídeo; (2) testar com link de verdade o sinal (ligar em Ajustes, marcar pelo link, pagar, confirmar), o convite e o novo acesso da equipe; (3) depois, perguntar se segue para os dois vídeos completos ou para os lembretes com a Meta.
 - **Funcionária marca horário e cuida da comanda (29/12/2026):** no ar na versão `agendai-v39`, com as migrações `equipe_marca` e `comanda_equipe` já aplicadas no banco real. Testado no simulador e num banco local; falta a funcionária testar com o acesso dela num celular de verdade. Versão anterior no ramo `backup-antes-equipe-marca`.
 - **Editar agendamento (29/12/2026):** no ar na versão `agendai-v40`. O usuário não achou como editar um horário marcado: o botão "Reagendar" do administrador virou "Editar" (janela "Editar agendamento": cliente, serviço, profissional, dia, hora e valor), e o cartão mostra o tempo reservado (`durDe`), não mais o tempo padrão do serviço. Ideia oferecida e sem resposta: abrir a comanda antes de concluir (itens e desconto, sem receber).
 - **Sinal no agendamento, horários livres e atendimento sem marcar (29/12/2026):** no ar na versão `agendai-v40`, com as migrações `sinal_agendamento` e `atendimento_sem_marcar` já aplicadas no banco real. Testado no simulador e num banco local; falta testar o Enviar da imagem num celular de verdade. Versão anterior no ramo `backup-antes-v40`.
@@ -46,7 +47,7 @@ Quando o usuário chamar para voltar ao Agendaí, contar este resumo em linguage
 - **Vídeo de como instalar o app (aprovado em 28/12/2026):** 48 s, em pé, iPhone e Android, no modelo da amostra do Instagram e sem as peças do Higgsfield (pedido do usuário). Arquivos em `C:\Users\Usuário\Documents\agendai-videos\aprovado-instalar-28-12` (fora deste repositório); como refazer: `ROTEIRO-INSTALAR.md`, na pasta `agendai-videos`. Ainda não publicado; falta seguir os passos num iPhone e num Android de verdade.
 - **Lembretes automáticos:** prontos e desligados. A partir de 27/12 o usuário quer começar os testes com a Meta; ele ainda não tem CNPJ e está procurando parceiro. Passo a passo: `docs/planos/ativar-lembretes.md`.
 - **Antes de divulgar:** envio de e-mail próprio (SMTP) e endereço próprio do site.
-- **Cobrança da assinatura:** só quando o usuário pedir.
+- **Cobrança da assinatura:** pedida em 30/12/2026; ver "Retomar por aqui".
 - **Publicar (push na `main`):** pedir o ok do usuário a cada vez.
 
 ## O produto
