@@ -1370,6 +1370,7 @@ const foot = (del, rotulo = 'Excluir') => `<div class="acts">${del ? `<button ty
 
 // Novo agendamento serve para marcar e para registrar quem já foi atendido sem estar na agenda
 const segQuando = ja => `<div class="seg2 ag-q" role="group" aria-label="Quando foi o atendimento"><button type="button" class="${ja ? '' : 'on'}" aria-pressed="${!ja}" data-act="agquando" data-id="vou">Vou atender</button><button type="button" class="${ja ? 'on' : ''}" aria-pressed="${ja}" data-act="agquando" data-id="ja">Já atendi</button></div>`;
+const boxOutro = `<div id="a-outra" class="a-outra" hidden><label for="a-livre">Que horas começa?</label><input id="a-livre" name="livre" type="time" aria-describedby="a-fora"><p class="mut" id="a-fora" style="font-size:13px;margin:6px 0 0" aria-live="polite"></p></div>`;
 function mAg(id, pre) {
   const a = id ? byId('ags', id) : null, d = a || { data: ui.dia < today() ? today() : ui.dia, pro: S.equipe[0]?.id, srv: S.servicos[0]?.id, cli: '', ...pre };
   if (!S.servicos.length || !S.equipe.length) { toast('Cadastre pelo menos um serviço e um profissional'); return; }
@@ -1381,7 +1382,7 @@ function mAg(id, pre) {
   <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
   <div id="a-procs" class="procs"></div>
   <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div>
-  <div id="a-outra" class="a-outra" hidden><label for="a-livre">Que horas começa?</label><input id="a-livre" name="livre" type="time" aria-describedby="a-fora"><p class="mut" id="a-fora" style="font-size:13px;margin:6px 0 0" aria-live="polite"></p></div><div><label for="a-valor" id="a-vlab">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div><div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div></div>
+  ${boxOutro}<div><label for="a-valor" id="a-vlab">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div><div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div></div>
   <div id="a-sinp" hidden><label for="a-sinpago">O sinal já foi pago?</label><select id="a-sinpago" name="sinpago"><option value="">Ainda não</option>${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === sin.forma ? 'selected' : ''}>Sim · ${t}</option>`).join('')}</select></div><p class="mut" id="a-sinfo" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
   if (sin.valor) $('#a-sinal').value = sin.valor.toFixed(2);
   boxProcs();
@@ -1393,7 +1394,7 @@ function mMeuAg() {
   modal(`<h2>Novo horário</h2><form data-form="meuag">
   <div class="grid2"><div><label for="m-nn">Nome</label><input id="m-nn" name="nn" required minlength="2" maxlength="120" autocomplete="off"></div><div><label for="m-nt">WhatsApp</label><input id="m-nt" name="nt" type="tel" inputmode="tel" required autocomplete="off" placeholder="DDD e número"></div></div>
   <label for="m-srv">Serviço</label><select id="m-srv" name="srv">${S.meusServ.map(s => `<option value="${s.id}">${esc(s.nome)} · ${durTxt(s.dur)}</option>`).join('')}</select>
-  <div class="grid2"><div><label for="m-data">Data</label><input id="m-data" type="date" name="data" value="${ui.dia < today() ? today() : ui.dia}" min="${today()}" max="${addD(today(), 180)}" required></div><div><label for="m-hora">Horário livre</label><select id="m-hora" name="hora"></select></div></div>
+  <div class="grid2"><div><label for="m-data">Data</label><input id="m-data" type="date" name="data" value="${ui.dia < today() ? today() : ui.dia}" min="${today()}" max="${addD(today(), 180)}" required></div><div><label for="m-hora">Horário livre</label><select id="m-hora" name="hora"></select></div>${boxOutro}</div>
   <p class="mut" style="font-size:13px;margin:8px 0 0">O horário entra na sua agenda e o administrador vê que foi você quem marcou.</p>
   <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Marcar horário</button></div></form>`);
   fillMeuAg();
@@ -1401,7 +1402,9 @@ function mMeuAg() {
 function fillMeuAg() {
   const f = $('#mbox form[data-form=meuag]'); if (!f) return;
   const d = f.data.value, l = d ? slots(d, S.meuPro, S.meusServ.find(s => s.id === f.srv.value)?.dur || 30) : [], antes = f.hora.value;
-  f.hora.innerHTML = l.length ? l.map(h => `<option ${h === antes ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${!d ? 'Escolha a data' : diaFechado(d, S.meuPro) ? 'Sua agenda está fechada neste dia' : trabalha(S.meuPro, d) ? 'Sem horários livres' : 'Você está de folga neste dia'}</option>`;
+  f.hora.innerHTML = (l.length ? l.map(h => `<option ${h === antes ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${!d ? 'Escolha a data' : diaFechado(d, S.meuPro) ? 'Sua agenda está fechada neste dia' : trabalha(S.meuPro, d) ? 'Sem horários livres' : 'Você está de folga neste dia'}</option>`)
+    + (d ? `<option value="outro" ${antes === 'outro' ? 'selected' : ''}>Outro horário…</option>` : '');
+  poeOutro();
 }
 // fechar a agenda: o dia todo (um ou vários dias) ou só um horário
 const segFecha = h => `<div class="seg2 ag-q" role="group" aria-label="O que fechar"><button type="button" class="${h ? '' : 'on'}" aria-pressed="${!h}" data-act="fechatipo" data-id="dia">O dia todo</button><button type="button" class="${h ? 'on' : ''}" aria-pressed="${h}" data-act="fechatipo" data-id="hora">Só um horário</button></div>`;
@@ -1487,20 +1490,20 @@ function mudaSinal(old, valor, forma) {
 }
 // a hora escolhida ainda serve depois de trocar serviço, profissional ou dia?
 const cabe = (data, pro, hora, dur, ign) => { const h = horaPro(pro), m = tm(hora); return trabalha(pro, data) && m >= tm(h.abre) && m + dur <= tm(h.fecha) && (data !== today() || m > nowMin()) && !busy(data, pro, m, dur, ign); };
-// "Outro horário": o administrador marca fora do expediente ou na folga. Só não passa por cima de outro atendimento, de curso nem de agenda fechada
+// "Outro horário": o administrador marca fora do expediente ou na folga, e a profissional também, só na própria agenda. Só não passa por cima de outro atendimento, de curso nem de agenda fechada
 function outroHorario(f) {
-  const h = f.livre.value, data = f.data.value, pro = f.pro.value, p = byId('equipe', pro), quem = p?.nome.split(' ')[0] || '', id = f.dataset.id || undefined; if (!h || !data) return { txt: 'Digite a hora. Pode ser fora do expediente ou em dia de folga.' };
-  const m = tm(h), dur = durForm(f), fim = m + dur, e = horaPro(pro), a = byId('ags', id), dela = a && a.data === data && a.hora === h;
-  if (!dela && (data < today() || (data === today() && m <= nowMin()))) return { erro: id ? 'Essa hora já passou. Escolha outra.' : 'Essa hora já passou. Se a pessoa já foi atendida, use "Já atendi", no alto.' };
+  const g = gestor(), h = f.livre.value, data = f.data.value, pro = g ? f.pro.value : S.meuPro, quem = byId('equipe', pro)?.nome.split(' ')[0] || '', id = f.dataset.id || undefined; if (!h || !data) return { txt: 'Digite a hora. Pode ser fora do expediente ou em dia de folga.' };
+  const m = tm(h), dur = g ? durForm(f) : S.meusServ.find(s => s.id === f.srv.value)?.dur || 30, fim = m + dur, e = horaPro(pro), a = byId('ags', id), dela = a && a.data === data && a.hora === h;
+  if (!dela && (data < today() || (data === today() && m <= nowMin()))) return { erro: id ? 'Essa hora já passou. Escolha outra.' : `Essa hora já passou. Se a pessoa já foi atendida, use ${g ? '"Já atendi", no alto' : '"Nova comanda"'}.` };
   if (fim > 1440) return { erro: `Com ${durTxt(dur)}, o atendimento passaria da meia-noite.` };
   const x = S.ags.find(y => y.id !== id && y.pro === pro && y.data === data && y.status !== 'cancelado' && m < tm(y.hora) + durDe(y) && fim > tm(y.hora));
-  if (x) return { erro: `${quem} já tem ${byId('clientes', x.cli)?.nome || 'outro atendimento'} das ${x.hora} às ${hm(tm(x.hora) + durDe(x))}. Escolha outra hora.` };
-  const c = temFechado(data, pro, m, dur); if (c) return { erro: c.bloq ? 'A agenda está fechada nesse horário. Abra a agenda antes ou escolha outra hora.' : `A agenda está fechada nesse horário por causa do curso ${c.nome}.` };
-  const fora = !trabalha(pro, data) ? `É dia de folga de ${quem}.` : m < tm(e.abre) || fim > tm(e.fecha) ? `Fora do expediente de ${quem} (${e.abre} às ${e.fecha}).` : '';
+  if (x) return { erro: `${g ? quem : 'Você'} já tem ${byId('clientes', x.cli)?.nome || 'outro atendimento'} das ${x.hora} às ${hm(tm(x.hora) + durDe(x))}. Escolha outra hora.` };
+  const c = temFechado(data, pro, m, dur); if (c) return { erro: c.bloq ? (g ? 'A agenda está fechada nesse horário. Abra a agenda antes ou escolha outra hora.' : 'Sua agenda está fechada nesse horário. Escolha outra hora.') : `A agenda está fechada nesse horário por causa do curso ${c.nome}.` };
+  const fora = !trabalha(pro, data) ? (g ? `É dia de folga de ${quem}.` : 'É seu dia de folga.') : m < tm(e.abre) || fim > tm(e.fecha) ? `Fora do ${g ? `expediente de ${quem}` : 'seu expediente'} (${e.abre} às ${e.fecha}).` : '';
   return { txt: `Vai das ${h} às ${hm(fim)}. ${fora}${fora ? ' Pode salvar assim mesmo.' : ''}`.trim() };
 }
 function poeOutro() {
-  const f = $('#mbox form[data-form=ag]'); if (!f) return; const on = f.hora.value === 'outro'; $('#a-outra').hidden = !on; f.livre.required = on; if (!on) return;
+  const f = $('#mbox form[data-form=ag],#mbox form[data-form=meuag]'); if (!f) return; const on = f.hora.value === 'outro'; $('#a-outra').hidden = !on; f.livre.required = on; if (!on) return;
   const r = outroHorario(f), el = $('#a-fora'); el.textContent = r.erro || r.txt; el.classList.toggle('erro', !!r.erro);
 }
 function fillHoras(keep, ign, perdeu) {
@@ -2260,7 +2263,8 @@ const F = {
     const nome = (v.nn || '').trim(), tel = digits(v.nt);
     if (nome.length < 2) { falha('Informe o nome', '[name=nn]'); return; }
     if (tel.length < 10 || tel.length > 13) { falha('Informe o WhatsApp com DDD', '[name=nt]'); return; }
-    if (!v.hora) { falha('Escolha um dia com horário livre', '[name=data]'); return; }
+    if (!v.hora) { falha('Escolha um horário livre ou toque em "Outro horário"', '[name=hora]'); return; }
+    if (v.hora === 'outro') { if (!v.livre) { falha('Digite a hora em que começa', '[name=livre]'); return; } const r = outroHorario($('#mbox form')); if (r.erro) { falha(r.erro, '[name=livre]'); return; } v.hora = v.livre; }
     const r = await q(db.rpc('marcar_na_minha_agenda', { p_negocio: S.biz.id, p_servico: v.srv, p_dia: v.data, p_horario: v.hora, p_nome: nome, p_telefone: tel }));
     if (!r) return;
     close(); ui.dia = v.data; await recarregar();
@@ -2547,7 +2551,7 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'm-srv' || t.id === 'm-data') fillMeuAg();
   else if (t.closest('form[data-form=fechar]')) { const f = t.form; if (t.id === 'f-de') { if (f.ate.value === f.dataset.de || f.ate.value < f.de.value) f.ate.value = f.de.value; f.dataset.de = f.de.value; } infoFecha(); }
-  else if (t.id === 'a-hora') { poeOutro(); if (t.value === 'outro') $('#a-livre').focus(); }
+  else if (['a-hora', 'm-hora'].includes(t.id)) { poeOutro(); if (t.value === 'outro') $('#a-livre').focus(); }
   else if (t.id === 'a-cli') { $('#a-novo').hidden = !!t.value; }
   else if (['a-srv', 'a-pro', 'a-data'].includes(t.id)) { const f = $('#mbox form'); if (t.id === 'a-pro' && ui.procs?.length) { ui.procs.forEach(x => { if (byId('servicos', x.srv)) x.valor = precoDe(f.pro.value, x.srv); }); boxProcs(); } if (t.id !== 'a-data') poeValor(); procMudou(); }
   else if (t.dataset.proc) { const x = ui.procs[+t.dataset.proc], f = t.form; x.srv = t.value; x.qtd = 1; x.valor = precoDe(f.pro.value, x.srv); const v = $(`#pxv${t.dataset.proc}`); if (v) v.value = r2(x.valor).toFixed(2); procMudou(); }
