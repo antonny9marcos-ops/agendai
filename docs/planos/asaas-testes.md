@@ -28,10 +28,11 @@ Passos 1 a 5 feitos. Tudo foi testado no Asaas de testes, só com o cadastro `ma
 | Teste acabou sem pagar: app pausado e link fechado | certo |
 | Pagamento confirmado (simulado no painel): app liberado, "Pago até 29/01" | certo |
 | Cancelar sem pagar e cancelar já pago (usa até o fim do mês pago) | certo |
-| Código Pix na página de pagamento | **NÃO FUNCIONA na conta de testes** |
+| Código Pix na página de pagamento (QR Code e copia e cola) | certo desde as 18h49; antes a conta não gerava |
+| Depois de pagar, a página volta sozinha ao app já liberado | certo |
 | Cartão, estorno | ainda não testados no Asaas |
 
-- **Pix (em aberto):** o painel lista chaves aleatórias na conta, mas o Asaas responde "Você não possui uma chave Pix cadastrada para recebimentos de cobranças via Pix". Por isso ele cria boleto quando pedimos Pix. As chaves foram aparecendo sozinhas (3 até 16h12); a suspeita, sem confirmação, é que o Asaas gera uma a cada tentativa e nenhuma ativa. A documentação não explica. Próxima tentativa: o registro da função mostra "situação das chaves Pix". Se continuar, perguntar ao suporte do Asaas.
+- **Pix (resolvido em 30/12/2026, às 18h49):** à tarde o Asaas respondia "Você não possui uma chave Pix cadastrada para recebimentos de cobranças via Pix", mesmo com chaves aleatórias na lista, e criava boleto no lugar. Horas depois, sem mudança nossa na conta, passou a gerar o código. A causa não foi confirmada; o mais provável é que a chave demore a valer. Por isso, na conta de verdade, cadastrar a chave Pix com antecedência e conferir uma cobrança antes de ligar. O pagamento do teste foi simulado no painel: nenhum Pix real foi feito.
 - **Proteção (função, versão 6):** se vier boleto, troca para Pix; antes de mandar a pessoa pagar, confere se o código Pix existe. Sem código, apaga a assinatura e avisa. Ninguém cai numa página sem como pagar.
 - **A conta de verdade também vai precisar de:** (1) o endereço do site em Minha Conta > Informações > Site, senão a assinatura é recusada ("Não há nenhum domínio configurado"); (2) uma chave Pix valendo. Testar um Pix de verdade antes de ligar para todos.
 - **Atenção:** a página de pagamento do Asaas mostra a quem paga o nome completo, o CPF e o e-mail do titular da conta. Ver com o usuário antes de ligar.
