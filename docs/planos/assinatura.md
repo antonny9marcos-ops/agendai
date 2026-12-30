@@ -6,7 +6,9 @@ Pedido do usuário em 30/12/2026: "agora quero fazer o sistema de assinatura".
 Cada conta criada tem 14 dias com tudo liberado. Depois disso o app fica bloqueado até a pessoa pagar um plano, qualquer um. Não existe mais plano grátis nem queda para o Essencial grátis.
 
 Proposta de Claude para montar assim, ainda sem o ok dele:
-- Dois planos pagos, os dois com tudo: Profissional R$ 39,90 (até 3 pessoas) e Equipe R$ 89,90 (até 10). O Essencial sai da lista.
+- Preços ditos por ele por voz em 30/12/2026 (valem sobre os R$ 39,90 e R$ 89,90 antigos): Básico R$ 19,90 por mês, até 3 pessoas; acima de 3 pessoas ("até cinco, até mais"), "trinta até 39,90". Recomendado: R$ 39,90, até 10 pessoas. Falta ele confirmar o valor e o limite do maior. Os dois com tudo.
+- Sobra por mês com as taxas normais do Asaas: R$ 19,90 vira R$ 17,91 no Pix ou R$ 18,81 no cartão; R$ 39,90 vira R$ 37,91 no Pix ou R$ 38,22 no cartão.
+- Lembrete automático do WhatsApp (hoje desligado) custa cerca de R$ 0,04 a 0,05 cada: 400 por mês levam quase todo o Básico. Quando ligar, pôr limite por plano ou cobrar à parte.
 - Bloqueado = o administrador entra e só vê a tela de escolher o plano e pagar, mais baixar os dados e excluir a conta. A equipe vê um aviso para falar com o administrador. O link para de aceitar horários novos. Nada é apagado e tudo volta ao pagar.
 - Quem já pagou e atrasou: manter os 5 dias de tolerância antes de bloquear. No fim do teste não há tolerância, só avisos antes.
 - O bloqueio tem de valer no banco, não só na tela.
