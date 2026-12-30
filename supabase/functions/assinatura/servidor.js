@@ -30,6 +30,8 @@ export function documentoValido(v) {
 }
 const igual = (a, b) => { if (!a || !b || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
 const SEM_PIX = 'O pagamento por Pix não está disponível agora. Tente mais tarde ou escolha cartão de crédito.';
+// DDD + número, sem o 55
+export const telefoneValido = v => { const d = String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return /^[1-9]{2}(9\d{8}|[2-5]\d{7})$/.test(d) ? d : ''; };
 class Aviso extends Error {}   // mensagem que a pessoa pode ler
 
 export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r => setTimeout(r, ms)) }) {
@@ -51,8 +53,8 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
     const e = j?.errors?.[0] || {}, some = r.status === 404 && metodo !== 'POST';
     console.error('asaas', metodo, caminho.replace(/\/[a-z]+_[^/]+/i, '/…'), r.status, e.code || '', e.description || t.slice(0, 200));
     if (some) return { some: true };
-    if (r.status === 400 && /cpf|cnpj/i.test(`${e.code} ${e.description}`)) throw new Aviso('O CPF ou CNPJ não foi aceito. Confira os números.');
-    throw new Aviso(TENTE);
+    if (r.status === 400 && /cpf|cnpj/i.test(`${e.code} ${e.description}`)) throw Object.assign(new Aviso('O CPF ou CNPJ não foi aceito. Confira os números.'), { cpf: true });
+    throw Object.assign(new Aviso(TENTE), { recusa: r.status === 400 });
   }
   async function quem(req) {
     const a = req.headers.get('authorization') || ''; if (!/^Bearer .+/i.test(a)) return null;
@@ -66,7 +68,12 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
     const dados = b?.payment || b?.subscription;
     if (!b?.id || !b.event || !dados) return resp({ ok: true, feito: 'sem efeito' });
     // se o banco falhar, responde erro e o Asaas manda de novo
-    return resp({ ok: true, feito: await rpc('assinatura_evento', { p_id: String(b.id), p_tipo: String(b.event), p: dados }) });
+    const feito = await rpc('assinatura_evento', { p_id: String(b.id), p_tipo: String(b.event), p: dados });
+    if (feito === 'cliente desconhecido') console.error('asaas: aviso sem dono:', b.event, 'referência', !!dados.externalReference, 'página', !!dados.checkoutSession);
+    // cliente criado pela página do cartão: desliga os avisos do Asaas, que são cobrados à parte
+    if (b.event === 'SUBSCRIPTION_CREATED' && dados.billingType === 'CREDIT_CARD' && dados.customer && feito !== 'cliente desconhecido' && feito !== 'repetido')
+      await asaas('PUT', `/customers/${dados.customer}`, { notificationDisabled: true }).catch(() => {});
+    return resp({ ok: true, feito });
   }
 
   const cabe = (p, c) => { if (c.equipe > p.pros) throw new Aviso(`Sua equipe tem ${c.equipe} pessoas e o plano ${p.nome} vai até ${p.pros}. Escolha o plano maior ou remova pessoas em Equipe.`); };
@@ -107,8 +114,12 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
       if (ativa(a)) await asaas('DELETE', `/subscriptions/${a.assinatura_ref}`);
       if (a?.checkout_ref) await asaas('POST', `/checkouts/${a.checkout_ref}/cancel`).catch(() => {});
       const pessoa = { name: nome, cpfCnpj: doc, email: c.email, externalReference: neg, notificationDisabled: true };
-      let cus = a?.cliente_ref; if (cus && (await asaas('PUT', `/customers/${cus}`, pessoa)).some) cus = null;
-      if (!cus) cus = (await asaas('POST', '/customers', pessoa)).id;
+      // no cartão quem cria o cliente é a página do Asaas: com um cliente pronto ela exige telefone e endereço completo
+      let cus = a?.cliente_ref || null;
+      if (b.forma === 'pix') {
+        if (cus && (await asaas('PUT', `/customers/${cus}`, pessoa)).some) cus = null;
+        if (!cus) cus = (await asaas('POST', '/customers', pessoa)).id;
+      }
       // até a nova assinatura existir, fica como cancelada: quem desiste na página de pagamento não vira assinante
       await grava({ plano_id: b.plano, forma: b.forma, cliente_ref: cus, assinatura_ref: null, checkout_ref: null, cancelada: true });
 
@@ -116,12 +127,15 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
       const vence = [c.hoje, c.teste_ate, a?.pago_ate].filter(Boolean).sort().at(-1);
       const site = SITES.find(s => String(b.volta || '').startsWith(s)) || SITES[0], valor = +p.preco, texto = `Agendaí, plano ${p.nome}`;
       if (b.forma === 'cartao') {
-        const k = await asaas('POST', '/checkouts', {
-          billingTypes: ['CREDIT_CARD'], chargeTypes: ['RECURRENT'], minutesToExpire: 60, customer: cus, externalReference: neg,
+        const tel = telefoneValido(c.whatsapp), pagina = {
+          billingTypes: ['CREDIT_CARD'], chargeTypes: ['RECURRENT'], minutesToExpire: 60, externalReference: neg,
           callback: { successUrl: `${site}?assinou=1#ajustes`, cancelUrl: `${site}#ajustes`, expiredUrl: `${site}#ajustes` },
           items: [{ name: texto.slice(0, 30), description: `Mensalidade do plano ${p.nome}`, quantity: 1, value: valor, imageBase64: LOGO }],
           subscription: { cycle: 'MONTHLY', nextDueDate: `${vence} 12:00:00` }
-        });
+        };
+        // já leva o que sabemos para a página; se o Asaas não aceitar pela metade, a pessoa digita tudo lá
+        const k = await asaas('POST', '/checkouts', { ...pagina, customerData: { name: nome, cpfCnpj: doc, email: c.email, ...(tel && { phone: tel }) } })
+          .catch(e => { if (!e.recusa) throw e; return asaas('POST', '/checkouts', pagina); });
         await grava({ checkout_ref: k.id });
         return { url: k.link || `https://${real() ? '' : 'sandbox.'}asaas.com/checkoutSession/show?id=${k.id}` };
       }

@@ -1,7 +1,7 @@
 // node --test testes/assinatura.test.mjs  (Asaas e banco de mentira; nada sai deste computador)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criaServidor, documentoValido } from '../supabase/functions/assinatura/servidor.js';
+import { criaServidor, documentoValido, telefoneValido } from '../supabase/functions/assinatura/servidor.js';
 
 const NEG = '11111111-1111-4111-8111-111111111111', TOKEN = 'x'.repeat(40), CPF = '52998224725';
 const j = (o, status = 200) => new Response(JSON.stringify(o), { status });
@@ -41,6 +41,20 @@ test('CPF e CNPJ', () => {
   assert.equal(documentoValido('529.982.247-25'), CPF); assert.equal(documentoValido('11.222.333/0001-81'), '11222333000181');
   for (const x of ['529.982.247-26', '11111111111', '11.222.333/0001-82', '', '123', null]) assert.equal(documentoValido(x), '');
 });
+test('telefone', () => {
+  for (const [a, b] of [['(94) 99999-0000', '94999990000'], ['55 94 99999-0000', '94999990000'], ['(55) 99999-0000', '55999990000'], ['94 3333-0000', '9433330000'], ['99999-0000', ''], ['', ''], [null, ''], ['00999990000', '']]) assert.equal(telefoneValido(a), b, String(a));
+});
+test('cartão: leva o telefone do negócio; se o Asaas recusar os dados pela metade, abre a página em branco', async () => {
+  let m = mundo({ ctx: { whatsapp: '94988880000' } }); await m.assina({ forma: 'cartao' }); assert.equal(m.fez('POST', '/checkouts')[0][2].customerData.phone, '94988880000');
+  m = mundo({ asaas: (a, c, b) => c === '/checkouts' && b.customerData ? j({ errors: [{ code: 'invalid_object', description: 'O campo address deve existir' }] }, 400) : null });
+  const r = await m.assina({ forma: 'cartao' }); assert.equal(r.url, 'https://asaas/chk_1'); assert.equal(m.fez('POST', '/checkouts').length, 2); assert.equal(m.fez('POST', '/checkouts')[1][2].customerData, undefined); assert.equal(m.ass.checkout_ref, 'chk_1');
+  m = mundo({ asaas: (a, c) => c === '/checkouts' ? j({}, 500) : null }); assert.match((await m.assina({ forma: 'cartao' })).erro, /Tente de novo/); assert.equal(m.fez('POST', '/checkouts').length, 1); assert.equal(m.preso, false);
+});
+test('cartão pago: desliga os avisos cobrados do cliente novo', async () => {
+  const h = { 'asaas-access-token': TOKEN }, sub = x => ({ id: 'e1', event: 'SUBSCRIPTION_CREATED', subscription: { id: 'sub_9', customer: 'cus_9', ...x } });
+  let m = mundo(); await m.pede(sub({ billingType: 'CREDIT_CARD' }), h); assert.deepEqual(m.fez('PUT', '/customers/cus_9')[0][2], { notificationDisabled: true });
+  m = mundo(); await m.pede(sub({ billingType: 'PIX' }), h); assert.equal(m.asaas.length, 0);
+});
 test('Pix: cria cliente, assinatura e devolve a primeira cobrança', async () => {
   const m = mundo(), r = await m.assina(); assert.equal(r.url, 'https://asaas/i/1');
   assert.deepEqual(m.fez('POST', '/customers')[0][2], { name: 'Ana Souza', cpfCnpj: CPF, email: 'd@x', externalReference: NEG, notificationDisabled: true });
@@ -68,7 +82,7 @@ test('Asaas cai depois de criar: a assinatura fica guardada, e a próxima tentat
 test('quem assina antes do fim do teste não perde dias', async () => { const m = mundo({ ctx: { teste_ate: '2027-01-20' } }); await m.assina(); assert.equal(m.fez('POST', '/subscriptions')[0][2].nextDueDate, '2027-01-20'); });
 test('cartão: página do Asaas, sem dado de cartão aqui', async () => {
   const m = mundo(), r = await m.assina({ forma: 'cartao', plano: 'equipe' }); assert.equal(r.url, 'https://asaas/chk_1');
-  const k = m.fez('POST', '/checkouts')[0][2]; assert.deepEqual(k.chargeTypes, ['RECURRENT']); assert.equal(k.items[0].value, 39.99); assert.equal(k.customer, 'cus_1'); assert.match(k.subscription.nextDueDate, /^2027-01-10 \d\d:/);
+  const k = m.fez('POST', '/checkouts')[0][2]; assert.deepEqual(k.chargeTypes, ['RECURRENT']); assert.equal(k.items[0].value, 39.99); assert.equal(k.customer, undefined); assert.deepEqual(k.customerData, { name: 'Ana Souza', cpfCnpj: CPF, email: 'd@x' }); assert.equal(k.externalReference, NEG); assert.equal(m.fez('POST', '/customers').length, 0); assert.match(k.subscription.nextDueDate, /^2027-01-10 \d\d:/);
   assert.equal(m.ass.checkout_ref, 'chk_1'); assert.equal(m.ass.assinatura_ref, null); assert.equal(m.ass.cancelada, true, 'só vira assinante quando paga');
 });
 test('ambiente: só vai para o de verdade com "producao"', async () => {
