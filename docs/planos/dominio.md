@@ -6,7 +6,8 @@ O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da 
 - `agendai.wiki.br` comprado, vence em 30/12/2027. O titular no registro.br é Marliene Vieira, não o usuário: ele foi avisado e ainda não disse se foi combinado.
 - Passo 2 feito: modo avançado ligado, quatro A e o www (CNAME) salvos às 12:58. Faltava começar a responder.
 - App pronto no ramo local `endereco-novo` (versão 48: `canonical`, `og:*` e links do `404.html`), não publicado. Publicar só depois do passo 4: o `404.html` novo só serve no endereço novo.
-- Faltam os passos 3 (Supabase) e 4 (GitHub).
+- Passo 3 feito em parte: `https://agendai.wiki.br/` está nas Redirect URLs do Supabase; a Site URL continua a antiga e muda no dia da troca.
+- Falta o passo 4 (GitHub), só depois que o endereço responder.
 
 ## Ordem da troca
 1. **Usuário:** compra em registro.br, com o CPF, no nome dele. Senhas e pagamento só ele digita.
