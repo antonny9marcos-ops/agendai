@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v46';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v47';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -404,11 +404,12 @@ const quando = d => d === today() ? 'hoje' : d === addD(today(), 1) ? 'amanhã' 
 const MODELOS = {
   confirmacao: ['Confirmação do agendamento', 'Sai logo depois que você marca ou remarca um horário.', 'Olá, {nome}! Seu horário em {negocio} está marcado: {servico}, {dia} às {hora}. Qualquer dúvida, é só chamar por aqui.'],
   lembrete: ['Lembrete do horário', 'Sai pela tela Lembretes, na véspera ou no dia.', 'Olá, {nome}! Passando para lembrar do seu horário em {negocio}: {servico}, {dia} às {hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.'],
+  equipe: ['Lembrete para a profissional', 'Sai pela tela Lembretes, com os atendimentos do dia. Aqui, {nome} é quem atende e {agenda} é a lista de horários.', 'Olá, {nome}! Passando para lembrar dos seus atendimentos em {negocio}, {dia}:\n\n{agenda}\n\nQualquer imprevisto, me avise por aqui.'],
   sinal: ['Pedido de sinal', 'Sai quando o horário precisa de sinal. Aqui, {link} é a página com a chave Pix.', 'Olá, {nome}! Para confirmar seu horário em {negocio} ({servico}, {dia} às {hora}), falta pagar o sinal de {sinal} até {prazo}. A chave Pix está aqui: {link}'],
   retorno: ['Hora de voltar', 'Sai pela lista Hora de voltar, só para quem aceitou receber avisos.', 'Oi, {nome}! Já está na hora de marcar de novo: {servico}, em {negocio}. Escolha o melhor horário por aqui: {link}\n\n{fidelidade}'],
   aniversario: ['Aniversário', 'Sai pelo botão Parabenizar no painel.', 'Feliz aniversário, {nome}! A equipe {negocio} deseja um dia incrível.']
 };
-const VARS = [['nome', 'primeiro nome'], ['servico', 'serviço'], ['dia', 'dia'], ['hora', 'hora'], ['profissional', 'quem atende'], ['negocio', 'seu negócio'], ['link', 'link de agendamento'], ['fidelidade', 'progresso do cartão'], ['cartao', 'link do cartão'], ['sinal', 'valor do sinal'], ['prazo', 'prazo do sinal']];
+const VARS = [['nome', 'primeiro nome'], ['servico', 'serviço'], ['dia', 'dia'], ['hora', 'hora'], ['profissional', 'quem atende'], ['negocio', 'seu negócio'], ['link', 'link de agendamento'], ['fidelidade', 'progresso do cartão'], ['cartao', 'link do cartão'], ['sinal', 'valor do sinal'], ['prazo', 'prazo do sinal'], ['agenda', 'horários da profissional']];
 const modelo = k => (S.biz.modelos?.[k] || '').trim() || MODELOS[k][2];
 const semAcento = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 // troca {nome}, {serviço} etc. pelos dados; espaços que sobrarem vazios somem
@@ -417,11 +418,27 @@ const primeiro = c => (c?.nome || '').split(' ')[0];
 const linkCartao = c => `${location.origin}${location.pathname}?cartao=${c.token}`;
 const DOWL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const diaTxt = d => { const q = quando(d); return q === 'hoje' || q === 'amanhã' ? `${q} (${dBR(d)})` : `${DOWL[parse(d).getDay()]}, ${dBR(d)}`; };
-const varsBase = c => ({ nome: primeiro(c), negocio: S.biz.nome, link: linkPublico(), cartao: S.biz.fid.ativa && c?.token ? linkCartao(c) : '', fidelidade: '', servico: '', dia: '', hora: '', profissional: '', sinal: '', prazo: '' });
+const varsBase = c => ({ nome: primeiro(c), negocio: S.biz.nome, link: linkPublico(), cartao: S.biz.fid.ativa && c?.token ? linkCartao(c) : '', fidelidade: '', servico: '', dia: '', hora: '', profissional: '', sinal: '', prazo: '', agenda: '' });
 const varsAg = a => { const c = byId('clientes', a.cli); return { ...varsBase(c), servico: byId('servicos', a.srv)?.nome || 'atendimento', dia: diaTxt(a.data), hora: a.hora, profissional: byId('equipe', a.pro)?.nome || '' }; };
 const ateTxt = iso => { if (!iso) return ''; const l = local(iso); return `${quando(l.data)} às ${l.hora}`; };
 const msgSinal = a => gestor() && !S.biz.sinal.pix ? `Olá, ${primeiro(byId('clientes', a.cli))}! Seu horário em ${S.biz.nome} está guardado: ${byId('servicos', a.srv)?.nome || 'atendimento'}, ${quando(a.data)} às ${a.hora}. Para confirmar, o sinal é de ${brl(a.sinal)}. Podemos combinar o pagamento por aqui?` : preencher(modelo('sinal'), { ...varsAg(a), sinal: brl(a.sinal), prazo: ateTxt(a.sinAte) || 'o dia do atendimento', link: linkSinal(a.id) });
 const msgLembrete = a => preencher(modelo('lembrete'), varsAg(a));
+// lembrete para quem atende: uma mensagem com todos os horários do dia, sem valores
+const LS_AVPRO = 'agendai_avisos_equipe';
+const agsDoPro = (pro, d) => S.ags.filter(a => a.pro === pro && a.data === d && a.status === 'marcado' && (d !== today() || tm(a.hora) + durDe(a) > nowMin())).sort((a, b) => a.hora.localeCompare(b.hora));
+const agendaTxt = l => l.map(a => `${a.hora} às ${hm(tm(a.hora) + durDe(a))}: ${byId('servicos', a.srv)?.nome || 'atendimento'}, ${byId('clientes', a.cli)?.nome || 'cliente'}${sinPend(a) ? ' (aguardando sinal)' : ''}`).join('\n');
+const msgEquipe = (p, d, l) => preencher(modelo('equipe'), { ...varsBase(p), dia: diaTxt(d), profissional: p.nome, agenda: agendaTxt(l) });
+// guarda neste aparelho o que já foi enviado, para avisar quando a agenda muda depois do lembrete
+const avPro = () => { try { return JSON.parse(lsGet(LS_AVPRO)) || {}; } catch (e) { return {}; } };
+const assina = l => l.map(a => `${a.id}@${a.hora}`);
+function boxLembEquipe(d) {
+  const av = avPro(), l = S.equipe.filter(p => p.id !== S.meuPro).map(p => ({ p, l: agsDoPro(p.id, d) })).filter(x => x.l.length);
+  if (!l.length) return '';
+  return `<div class="box" style="padding:4px 16px"><h3 style="margin:14px 0 4px">Equipe</h3>${l.map(({ p, l }) => {
+    const foi = av[`${p.id}|${d}`], novo = foi && (assina(l).some(x => !foi.includes(x)) || foi.some(k => { const a = byId('ags', k.split('@')[0]); return !a || a.status === 'cancelado' || a.data !== d || a.pro !== p.id; })), zap = digits(p.whats).length >= 10;
+    return `<div class="row lrow"><span class="t">${l[0].hora}</span><div class="g"><b>${esc(p.nome)}</b><small>${l.length === 1 ? '1 atendimento' : `${l.length} atendimentos`}${zap ? '' : ' · sem WhatsApp cadastrado'}</small></div><div class="acts">${novo ? '<span class="chip marcado">Agenda mudou</span>' : foi ? '<span class="chip">Lembrete enviado</span>' : ''}${zap ? `<button class="btn ${foi && !novo ? 's' : 's p'}" data-act="lembpro" data-id="${p.id}|${d}" aria-label="${foi ? 'Reenviar lembrete' : 'Mandar lembrete'} para ${esc(p.nome)}">${foi ? 'Reenviar' : 'Lembrete'}</button>` : `<button class="btn s" data-act="pro" data-id="${p.id}">Sem WhatsApp</button>`}</div></div>`;
+  }).join('')}</div>`;
+}
 const msgAniv = c => preencher(modelo('aniversario'), varsBase(c));
 // cartão fidelidade (contado no servidor, com todo o histórico)
 async function cartaoDe(c) {
@@ -1049,12 +1066,12 @@ function vLembretes() {
   const d = ui.lembDia || proxDiaAberto(), dt = parse(d);
   const lista = S.ags.filter(a => a.data === d && a.status === 'marcado').sort((a, b) => a.hora.localeCompare(b.hora));
   const enviados = lista.filter(a => a.lemb || a.conf).length, conf = lista.filter(a => a.conf).length;
-  const prox = lista.find(a => !a.lemb && !a.conf && temTel(a));
+  const prox = lista.find(a => !a.lemb && !a.conf && temTel(a)), equipe = boxLembEquipe(d);
   const ctl = `<div class="ctl"><span class="seg2"><button class="${d === today() ? 'on' : ''}" aria-pressed="${d === today()}" data-act="lembdia" data-id="${today()}">Hoje</button><button class="${d === proxDiaAberto() ? 'on' : ''}" aria-pressed="${d === proxDiaAberto()}" data-act="lembdia" data-id="${proxDiaAberto()}">${proxDiaAberto() === addD(today(), 1) ? 'Amanhã' : 'Próximo dia'}</button></span><input type="date" id="lembdia" value="${d}" aria-label="Dia"></div>`;
   return head('Lembretes', abasLemb()) + ctl + `<p class="mut">${DOW[dt.getDay()]}, ${dt.getDate()} de ${MES[dt.getMonth()]} · ${S.auto?.ligado ? 'o lembrete da véspera sai sozinho, das 9h às 20h, para quem aceitou receber. Para os outros, mande com um toque.' : 'as mensagens saem do seu próprio WhatsApp, sem custo.'}</p>
   ${lista.length ? `<div class="box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${enviados} de ${lista.length} lembretes enviados</b><span class="mut">${conf} ${conf === 1 ? 'confirmou' : 'confirmaram'}</span></div><div class="meter" style="height:10px"><i style="width:${Math.round(enviados / lista.length * 100)}%;background:var(--ok)"></i></div>
   ${prox ? `<button class="btn p" style="width:100%;margin-top:14px" data-act="lemb" data-id="${prox.id}">Enviar próximo: ${esc(byId('clientes', prox.cli)?.nome)} às ${prox.hora}</button>` : enviados === lista.length ? '<p style="margin:12px 0 0"><b>Tudo enviado.</b> Quando o cliente responder, toque em "Confirmou".</p>' : ''}</div>
-  <div class="box" style="padding:4px 16px">${lista.map(a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro); return `<div class="row lrow ${prox && a.id === prox.id ? 'prox' : ''}"><span class="t">${a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)}${S.equipe.length > 1 ? ' · ' + esc(p?.nome) : ''}${temTel(a) ? '' : ' · sem WhatsApp cadastrado'}</small></div><div class="acts">${chipLemb(a)}${btnLemb(a, a.lemb ? 's' : 's p')}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : a.conf ? `<button class="btn s" data-act="desconf" data-id="${a.id}">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>` : `<div class="box"><p style="margin:0">Nenhum horário marcado para este dia.</p></div>`}
+  ${equipe}<div class="box" style="padding:4px 16px">${equipe ? `<h3 style="margin:14px 0 4px">${seg().cli}s</h3>` : ''}${lista.map(a => { const c = byId('clientes', a.cli), s = byId('servicos', a.srv), p = byId('equipe', a.pro); return `<div class="row lrow ${prox && a.id === prox.id ? 'prox' : ''}"><span class="t">${a.hora}</span><div class="g"><b>${esc(c?.nome)}</b><small>${esc(s?.nome)}${S.equipe.length > 1 ? ' · ' + esc(p?.nome) : ''}${temTel(a) ? '' : ' · sem WhatsApp cadastrado'}</small></div><div class="acts">${chipLemb(a)}${btnLemb(a, a.lemb ? 's' : 's p')}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : a.conf ? `<button class="btn s" data-act="desconf" data-id="${a.id}">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>` : `<div class="box"><p style="margin:0">Nenhum horário marcado para este dia.</p></div>`}
   <p class="mut" style="font-size:14px">Como funciona: toque em <b>Lembrete</b>, o WhatsApp abre com a mensagem pronta e você só aperta enviar. O app marca quem já recebeu. Quando o cliente responder, toque em <b>Confirmou</b>.</p>`;
 }
 function vVoltar() {
@@ -1705,6 +1722,11 @@ const A = {
     const a = byId('ags', id); if (!a) return;
     mMsg({ titulo: `Lembrete para ${primeiro(byId('clientes', a.cli)) || 'cliente'}`, tel: byId('clientes', a.cli)?.tel, padrao: msgLembrete(a),
       depois() { a.lemb = new Date().toISOString(); render(); q(db.from('agendamentos').update({ lembrete_em: a.lemb }).eq('id', id)); } });
+  },
+  lembpro(x) {
+    const [id, d] = x.split('|'), p = byId('equipe', id), l = agsDoPro(id, d); if (!p || !l.length) return;
+    mMsg({ titulo: `Lembrete para ${primeiro(p)}`, sub: 'A mensagem leva todos os atendimentos do dia. O WhatsApp abre com ela pronta e você só aperta enviar.', tel: p.whats, padrao: msgEquipe(p, d, l),
+      depois() { const av = avPro(); for (const k in av) if (k.split('|')[1] < today()) delete av[k]; av[x] = assina(l); lsSet(LS_AVPRO, JSON.stringify(av)); render(); } });
   },
   msgpadrao() { if (ui.msg) $('#l-txt').value = ui.msg.padrao; },
   msgenviar() {
