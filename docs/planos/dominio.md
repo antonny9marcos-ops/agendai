@@ -1,6 +1,6 @@
 # Endereço próprio do Agendaí (preparado em 30/12/2026)
 
-O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). Recomendado: `queroagendai.com.br` (livre em 30/12/2026). Outros livres: `agendaioficial.com.br`, `agendaicomigo.com.br`, `agendaihora.com.br`, `agendaiapp.app.br`. Preço oficial: R$ 40 por ano (registro.br).
+O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). Recomendado: `queroagendai.com.br` (livre em 30/12/2026). Outros livres: `agendaioficial.com.br`, `agendaicomigo.com.br`, `agendaihora.com.br`, `agendaiapp.app.br`. O usuário sugeriu `agendai.wiki.br` (30/12/2026): livre, mas a terminação é a de "Páginas do tipo 'wiki'" no registro.br; recomendado continuar com o .com.br. Preço oficial: R$ 40 por ano (registro.br).
 
 ## Ordem da troca
 1. **Usuário:** compra em registro.br, com o CPF, no nome dele. Senhas e pagamento só ele digita.
