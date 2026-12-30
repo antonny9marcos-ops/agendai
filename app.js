@@ -1709,7 +1709,7 @@ function mAssinar(id) {
   const s = S.ass, livre = [s.teste_ate, s.assinatura?.pago_ate].filter(Boolean).sort().at(-1), vence = livre > s.hoje ? livre : s.hoje, depois = vence > s.hoje;
   modal(`<h2>Assinar ${esc(p.nome)}</h2><p class="mut" style="margin-top:-6px">${brl(p.preco)} por mês, até ${p.pros} pessoas. ${depois ? `A primeira mensalidade vence em ${dBR(vence)}.` : 'O app volta a funcionar assim que o pagamento entrar.'} Você cancela quando quiser, em Ajustes.</p>
   <form data-form="assinar" data-id="${p.id}"><fieldset class="ass-f"><legend>Como quer pagar?</legend><label class="ass-op"><input type="radio" name="forma" value="pix" checked><span><b>Pix</b><small>Você paga uma cobrança por mês</small></span></label><label class="ass-op"><input type="radio" name="forma" value="cartao"><span><b>Cartão de crédito</b><small>Cobrado sozinho todo mês</small></span></label></fieldset>
-  <label for="as-nome">Nome de quem vai pagar</label><input id="as-nome" name="nome" required minlength="3" maxlength="100" autocomplete="name">
+  <label for="as-nome">Nome completo de quem vai pagar</label><input id="as-nome" name="nome" required minlength="3" maxlength="100" autocomplete="name">
   <label for="as-doc">CPF ou CNPJ</label><input id="as-doc" name="documento" required inputmode="numeric" maxlength="18" autocomplete="off" aria-describedby="as-d"><p class="mut" id="as-d" style="font-size:13px;margin:6px 0 0">Só para emitir a cobrança. O pagamento é feito na página do Asaas, e nós não guardamos seu documento nem os dados do cartão.</p>
   <div class="acts" style="margin-top:16px"><button type="button" class="btn" data-act="close">Voltar</button><button class="btn p">Ir para o pagamento</button></div></form>`);
 }
