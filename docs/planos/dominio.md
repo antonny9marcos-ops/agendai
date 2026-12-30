@@ -1,13 +1,12 @@
 # Endereço próprio do Agendaí (preparado em 30/12/2026)
 
-O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). **Endereço escolhido por ele: `agendai.wiki.br`** (30/12/2026, depois de ouvir os contras: a terminação é de páginas wiki e muita gente vai digitar .com.br; não insistir). Livre no mesmo dia, ainda não comprado. No registro.br, `.wiki.br` só aparece para CPF (não para CNPJ): se ele abrir empresa ou tiver sócio, o endereço continua no CPF dele. `.com.br` aceita os dois; `.etc.br` só CNPJ. Plano B: `queroagendai.com.br`. Preço oficial: R$ 40 por ano (registro.br).
+O usuário escolheu manter o nome Agendaí mesmo sabendo da marca registrada da HGE Tecnologia (ver "Domínio primeiro" no CLAUDE.md). **Endereço escolhido por ele: `agendai.wiki.br`** (30/12/2026, depois de ouvir os contras: a terminação é de páginas wiki e muita gente vai digitar .com.br; não insistir). Comprado no mesmo dia. No registro.br, `.wiki.br` só aparece para CPF (não para CNPJ): se ele abrir empresa ou tiver sócio, o endereço continua no CPF dele. `.com.br` aceita os dois; `.etc.br` só CNPJ. Plano B: `queroagendai.com.br`. Preço oficial: R$ 40 por ano (registro.br).
 
 ## Andamento (30/12/2026)
 - `agendai.wiki.br` comprado, vence em 30/12/2027. O titular no registro.br é Marliene Vieira, não o usuário: ele confirmou em 30/12/2026 que está certo assim.
-- Passo 2 feito: modo avançado ligado, quatro A e o www (CNAME) salvos às 12:58. Faltava começar a responder.
-- App pronto no ramo local `endereco-novo-v49` (versão 49; o ramo `endereco-novo` antigo não serve mais: `canonical`, `og:*` e links do `404.html`), não publicado. Publicar só depois do passo 4: o `404.html` novo só serve no endereço novo.
-- Passo 3 feito em parte: `https://agendai.wiki.br/` está nas Redirect URLs do Supabase; a Site URL continua a antiga e muda no dia da troca.
-- Falta o passo 4 (GitHub), só depois que o endereço responder.
+- **Troca feita em 30/12/2026**, passos 1 a 5: DNS respondendo, Custom domain e Enforce HTTPS no GitHub, versão `agendai-v49` publicada, Site URL do Supabase trocada para `https://agendai.wiki.br/` (a antiga continua nas Redirect URLs). `http://` já leva para `https://`.
+- Passo 6 testado: links antigos (`?agendar=`, `?sinal=`, `?cartao=`, `?convite=`, `?acesso=`) chegam ao novo com o final intacto. **Falta** entrar com senha e "Esqueci a senha" no endereço novo, com o usuário.
+- Falta o passo 7. Para voltar atrás: ramo `backup-antes-endereco-novo`.
 
 ## Ordem da troca
 1. **Usuário:** compra em registro.br, com o CPF, no nome dele. Senhas e pagamento só ele digita.

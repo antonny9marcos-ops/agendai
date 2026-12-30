@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v49';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v50';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -113,6 +113,7 @@ const valCom = a => { const b = bruto(a); return b ? (base(a) + somaIt(a, i => i
 // Sinal: parte paga para marcar o horário. Fica fora de pags para "Desfazer" e "Reabrir comanda" não apagarem.
 const sinRec = a => +a.sinal > 0 && a.sinEm && !a.sinDev ? +a.sinal : 0;              // recebido e não devolvido
 const sinPend = a => a.status === 'marcado' && +a.sinal > 0 && !a.sinEm;              // horário guardado, esperando pagar
+const cobraSin = a => sinPend(a) && a.origem === 'link';                              // só quem marcou pelo link recebe mensagem pedindo o sinal
 const sinVenceu = a => a.status === 'cancelado' && +a.sinal > 0 && !a.sinEm && !a.sinAv && a.sinAte && new Date(a.sinAte) <= new Date();
 const sinFicou = a => a.status === 'falta' || a.status === 'cancelado' ? sinRec(a) : 0; // o cliente não veio e o sinal ficou com o negócio
 const pagsV = a => (a.pags || []).reduce((t, x) => t + (+x.valor || 0), 0);
@@ -408,7 +409,7 @@ const MODELOS = {
   confirmacao: ['Confirmação do agendamento', 'Sai logo depois que você marca ou remarca um horário.', 'Olá, {nome}! Seu horário em {negocio} está marcado: {servico}, {dia} às {hora}. Qualquer dúvida, é só chamar por aqui.'],
   lembrete: ['Lembrete do horário', 'Sai pela tela Lembretes, na véspera ou no dia.', 'Olá, {nome}! Passando para lembrar do seu horário em {negocio}: {servico}, {dia} às {hora}. Pode confirmar respondendo SIM? Se precisar remarcar, é só avisar.'],
   equipe: ['Lembrete para a profissional', 'Sai pela tela Lembretes, com os atendimentos do dia. Aqui, {nome} é quem atende e {agenda} é a lista de horários.', 'Olá, {nome}! Passando para lembrar dos seus atendimentos em {negocio}, {dia}:\n\n{agenda}\n\nQualquer imprevisto, me avise por aqui.'],
-  sinal: ['Pedido de sinal', 'Sai quando o horário precisa de sinal. Aqui, {link} é a página com a chave Pix.', 'Olá, {nome}! Para confirmar seu horário em {negocio} ({servico}, {dia} às {hora}), falta pagar o sinal de {sinal} até {prazo}. A chave Pix está aqui: {link}'],
+  sinal: ['Pedido de sinal', 'Só para quem marcou pelo link. Quem você marca à mão não recebe pedido de sinal. Aqui, {link} é a página com a chave Pix.', 'Olá, {nome}! Para confirmar seu horário em {negocio} ({servico}, {dia} às {hora}), falta pagar o sinal de {sinal} até {prazo}. A chave Pix está aqui: {link}'],
   retorno: ['Hora de voltar', 'Sai pela lista Hora de voltar, só para quem aceitou receber avisos.', 'Oi, {nome}! Já está na hora de marcar de novo: {servico}, em {negocio}. Escolha o melhor horário por aqui: {link}\n\n{fidelidade}'],
   aniversario: ['Aniversário', 'Sai pelo botão Parabenizar no painel.', 'Feliz aniversário, {nome}! A equipe {negocio} deseja um dia incrível.']
 };
@@ -429,7 +430,7 @@ const msgLembrete = a => preencher(modelo('lembrete'), varsAg(a));
 // lembrete para quem atende: uma mensagem com todos os horários do dia, sem valores
 const LS_AVPRO = 'agendai_avisos_equipe';
 const agsDoPro = (pro, d) => S.ags.filter(a => a.pro === pro && a.data === d && a.status === 'marcado' && (d !== today() || tm(a.hora) + durDe(a) > nowMin())).sort((a, b) => a.hora.localeCompare(b.hora));
-const agendaTxt = l => l.map(a => `${a.hora} às ${hm(tm(a.hora) + durDe(a))}: ${byId('servicos', a.srv)?.nome || 'atendimento'}, ${byId('clientes', a.cli)?.nome || 'cliente'}${sinPend(a) ? ' (aguardando sinal)' : ''}`).join('\n');
+const agendaTxt = l => l.map(a => `${a.hora} às ${hm(tm(a.hora) + durDe(a))}: ${byId('servicos', a.srv)?.nome || 'atendimento'}, ${byId('clientes', a.cli)?.nome || 'cliente'}${cobraSin(a) ? ' (aguardando sinal)' : ''}`).join('\n');
 const msgEquipe = (p, d, l) => preencher(modelo('equipe'), { ...varsBase(p), dia: diaTxt(d), profissional: p.nome, agenda: agendaTxt(l) });
 // guarda neste aparelho o que já foi enviado, para avisar quando a agenda muda depois do lembrete
 const avPro = () => { try { return JSON.parse(lsGet(LS_AVPRO)) || {}; } catch (e) { return {}; } };
@@ -475,7 +476,7 @@ const temTel = a => digits(byId('clientes', a.cli)?.tel).length >= 10;
 const btnLemb = (a, cls = 's') => !temTel(a) ? `<button class="btn ${cls}" data-act="cli" data-id="${a.cli}" title="Cadastre o WhatsApp do cliente">Sem WhatsApp</button>` : `<button class="btn ${cls}" data-act="lemb" data-id="${a.id}">${a.lemb ? 'Reenviar' : 'Lembrete'}</button>`;
 const chipLemb = a => a.conf ? '<span class="chip concluido">Confirmou</span>' : a.env?.resposta === 'nao_vai' ? '<span class="chip falta">Não vai poder ir</span>' : a.env?.status === 'falhou' && !a.lemb ? '<span class="chip falta">Automático falhou</span>' : a.lemb ? '<span class="chip">Lembrete enviado</span>' : '';
 const proxDiaAberto = () => { let d = addD(today(), 1); for (let i = 0; i < 7 && !S.biz.dias.includes(parse(d).getDay()); i++) d = addD(d, 1); return d; };
-const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !sinPend(a) && !a.lemb && !a.conf);
+const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' && !cobraSin(a) && !a.lemb && !a.conf);
 const inMes = (d, m) => d.slice(0, 7) === m;
 // Ganhos de um profissional numa lista de atendimentos (só concluídos e pagos)
 // c = comissão (só serviços), g = gorjetas (100% do profissional, fora do faturamento)
@@ -917,7 +918,7 @@ function agCard(a) {
   const c = byId('clientes', a.cli), s = byId('servicos', a.srv);
   const mudaSin = (gestor() ? sinRec(a) && a.status === 'marcado' : a.sinEdita) ? `<button class="btn s" data-act="sinal" data-id="${a.id}">Mudar sinal</button>` : '', mudaHora = a.horaEdita ? `<button class="btn s" data-act="hora" data-id="${a.id}">Mudar horário</button>` : '';
   if (!gestor()) return `<div class="ag ${a.status}"><div class="h"><b>${a.hora} · ${esc(c?.nome)}</b>${a.cmd && aberta(a) ? '<span class="chip marcado">Comanda aberta</span>' : `<span class="chip ${a.status}">${ST[a.status]}</span>`}</div><div class="mut" style="font-size:14px">${esc(s?.nome)} · ${durDe(a)} min${a.origem === 'link' ? ' · pelo link' : ''}${a.sinal && a.status !== 'cancelado' ? ` · sinal ${brl(a.sinal)} ${{ recebido: 'pago', devolvido: 'devolvido', avisado: 'em conferência' }[a.sinSit] || 'ainda não pago'}` : ''}</div>${a.status === 'marcado' ? `<div class="acts"><button class="btn s" data-act="marcar" data-id="${a.id}:concluido">Concluir</button><button class="btn s" data-act="marcar" data-id="${a.id}:falta">Faltou</button>${mudaHora}${mudaSin}</div>` : a.cmd ? `<div class="acts"><button class="btn s${aberta(a) ? ' p' : ''}" data-act="comanda" data-id="${a.id}">${aberta(a) ? 'Fechar comanda' : 'Ver comanda'}</button></div>` : a.desfaz ? `<div class="acts"><button class="btn s" data-act="marcar" data-id="${a.id}:marcado">Desfazer</button>${mudaHora}${mudaSin}</div>` : mudaHora || mudaSin ? `<div class="acts">${mudaHora}${mudaSin}</div>` : ''}</div>`;
-  const act = sinPend(a) ? `<button class="btn s p" data-act="sinal" data-id="${a.id}">Conferir sinal</button>${temTel(a) ? `<button class="btn s" data-act="cobrasinal" data-id="${a.id}">Pedir o sinal</button>` : ''}${a.data <= today() ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Editar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
+  const act = sinPend(a) ? `<button class="btn s p" data-act="sinal" data-id="${a.id}">Conferir sinal</button>${temTel(a) && cobraSin(a) ? `<button class="btn s" data-act="cobrasinal" data-id="${a.id}">Pedir o sinal</button>` : ''}${a.data <= today() ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Editar</button><button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
     : sinVenceu(a) ? `<button class="btn s" data-act="sinal" data-id="${a.id}">Recebi o sinal</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`
     : a.status === 'marcado' ? `<button class="btn s" data-act="done" data-id="${a.id}">Concluir</button><button class="btn s" data-act="falta" data-id="${a.id}">Faltou</button>${btnLemb(a)}${a.lemb && !a.conf ? `<button class="btn s" data-act="conf" data-id="${a.id}">Confirmou</button>` : ''}<button class="btn s" data-act="edit" data-id="${a.id}">Editar</button>${mudaSin}<button class="btn s" data-act="cancel" data-id="${a.id}">Cancelar</button>`
     : a.status === 'falta' && a.multa > 0 && !a.multaPaga ? `<button class="btn s" data-act="multapaga" data-id="${a.id}">Multa de ${brl(a.multa)} paga</button>` : aberta(a) ? `<button class="btn s p" data-act="comanda" data-id="${a.id}">Fechar comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : a.status === 'concluido' ? `<button class="btn s" data-act="comanda" data-id="${a.id}">Ver comanda</button><button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>` : `<button class="btn s" data-act="reabrir" data-id="${a.id}">Desfazer</button>`;
@@ -1142,8 +1143,8 @@ function boxFid() {
 const PRAZOS_SINAL = [[60, '1 hora'], [120, '2 horas'], [240, '4 horas'], [480, '8 horas'], [720, '12 horas'], [1440, '24 horas']], DEVOLVE = [[12, '12 horas antes'], [24, '24 horas antes'], [48, '48 horas antes'], [0, 'Não devolvo']];
 function boxSinal() {
   const x = S.biz.sinal, op = (l, v, u) => (l.some(([k]) => k === v) ? l : [...l, [v, u]]).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
-  return `<div class="box" id="aj-sinal"><h3 tabindex="-1">Sinal para marcar</h3><p class="mut" style="margin-top:0">O ${seg().cli.toLowerCase()} escolhe o horário e paga uma parte por Pix, direto na sua conta. Você confere no banco e toca em "Sinal recebido". Sem pagar no prazo, o horário volta a ficar livre. Mesmo com esta opção desligada, você pode anotar um sinal dentro de cada agendamento.</p>
-  <form data-form="sinalcfg"><label class="chk"><input type="checkbox" name="ativo" ${x.ativo ? 'checked' : ''}> <span>Pedir sinal para marcar</span></label>
+  return `<div class="box" id="aj-sinal"><h3 tabindex="-1">Sinal para marcar</h3><p class="mut" style="margin-top:0">O ${seg().cli.toLowerCase()} escolhe o horário e paga uma parte por Pix, direto na sua conta. Você confere no banco e toca em "Sinal recebido". Sem pagar no prazo, o horário volta a ficar livre. Vale só para quem marca pelo seu link: quem você ou a equipe marca à mão não recebe pedido de sinal. Se combinar um sinal por fora, anote dentro do agendamento.</p>
+  <form data-form="sinalcfg"><label class="chk"><input type="checkbox" name="ativo" ${x.ativo ? 'checked' : ''}> <span>Pedir sinal para marcar pelo link</span></label>
   <div class="grid2"><div><label for="si-pct">Quanto pedir (% do valor)</label><input id="si-pct" name="pct" type="number" min="1" max="100" required inputmode="numeric" value="${x.pct}"></div><div><label for="si-pix">Sua chave Pix</label><input id="si-pix" name="pix" maxlength="140" autocomplete="off" value="${esc(x.pix)}" aria-describedby="si-pd"></div>
   <div><label for="si-prazo">Prazo para pagar</label><select id="si-prazo" name="prazo">${op(PRAZOS_SINAL, x.prazo, durTxt(x.prazo))}</select></div><div><label for="si-dev">Devolver se a pessoa cancelar até</label><select id="si-dev" name="devolve">${op(DEVOLVE, x.devolve, x.devolve + ' horas antes')}</select></div></div>
   <p class="mut" id="si-pd" style="font-size:13px;margin:8px 0 0">Quem marcar um horário vê a sua chave. Se ela for o seu CPF, prefira criar uma chave aleatória no app do banco.${digits(S.biz.whats).length < 10 ? ' Cadastre também o WhatsApp do negócio, em Dados do negócio, para receber os comprovantes.' : ''}</p>
@@ -1369,7 +1370,6 @@ function mAg(id, pre) {
   <div class="grid2"><div><label for="a-srv">Serviço</label><select id="a-srv" name="srv">${S.servicos.map(s => `<option value="${s.id}" ${s.id === d.srv ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div><div><label for="a-pro">Profissional</label><select id="a-pro" name="pro">${S.equipe.map(p => `<option value="${p.id}" ${p.id === d.pro ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
   <div><label for="a-data">Data</label><input id="a-data" type="date" name="data" value="${d.data}" required></div><div><label for="a-hora">Horário livre</label><select id="a-hora" name="hora" required></select></div><div><label for="a-valor">Valor (R$)</label><input id="a-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="a-info"></div><div><label for="a-sinal">Sinal (R$)</label><input id="a-sinal" name="sinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="sem sinal" aria-describedby="a-sinfo"></div></div>
   <div id="a-sinp" hidden><label for="a-sinpago">O sinal já foi pago?</label><select id="a-sinpago" name="sinpago"><option value="">Ainda não</option>${Object.entries(FORMAS).map(([k, t]) => `<option value="${k}" ${k === sin.forma ? 'selected' : ''}>Sim · ${t}</option>`).join('')}</select></div><p class="mut" id="a-sinfo" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p><p class="mut" id="a-info" style="font-size:13px;margin:8px 0 0" aria-live="polite"></p>${foot()}</form>`);
-  if (a || !S.biz.sinal.ativo) $('#mbox form').dataset.sinfixo = '1';   // só acompanha a % quando o negócio pede sinal
   if (sin.valor) $('#a-sinal').value = sin.valor.toFixed(2);
   poeValor(a ? base(a) : null);
   fillHoras(d.hora, a?.id);
@@ -1419,17 +1419,16 @@ async function abreBloq(b) {
 }
 // valor do agendamento: começa no preço de quem atende e o administrador pode combinar outro
 function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); poeSinal(); }
-// o sinal acompanha o valor até alguém digitar outro
+// marcado à mão nasce sem sinal; só tem se alguém digitar (a porcentagem de Ajustes vale para o link)
 function poeSinal() {
   const f = $('#mbox form'), c = f?.elements.sinal; if (!c || !f.elements.sinpago) return;
-  if (!f.dataset.sinfixo) { const x = r2((+f.elements.valor.value || 0) * S.biz.sinal.pct / 100); c.value = x ? x.toFixed(2) : ''; }
   const v = r2(c.value), pago = f.elements.sinpago.value, a = byId('ags', f.dataset.id), falta = r2((+f.elements.valor.value || 0) - v);
   $('#a-sinp').hidden = !(v > 0);
   $('#a-sinfo').textContent = !(v > 0) ? 'Se a pessoa não vai pagar sinal, deixe o campo vazio.'
     : pago ? `O horário fica confirmado.${falta > 0 ? ` Falta receber ${brl(falta)} no atendimento.` : ''}`
     : a && sinPend(a) && a.sinAv ? 'A pessoa disse que pagou. Confira no app do seu banco.'
     : a && sinPend(a) && a.sinAte ? `Sem pagar até ${ateTxt(a.sinAte)}, o horário volta a ficar livre.`
-    : S.biz.sinal.ativo && !(a && sinPend(a)) ? `O horário fica guardado por ${durTxt(S.biz.sinal.prazo)}. Sem pagar, volta a ficar livre.`
+    : S.biz.sinal.ativo && a?.origem === 'link' && !sinPend(a) ? `O horário fica guardado por ${durTxt(S.biz.sinal.prazo)}. Sem pagar, volta a ficar livre.`
     : 'O horário fica guardado, sem prazo para pagar. Quando o dinheiro entrar, marque aqui como pago.';
 }
 // sinal que vale hoje no horário (o devolvido não conta) e como foi pago; forma vazia = ainda não pagou
@@ -2168,7 +2167,7 @@ const F = {
     // oferece mandar a confirmação logo em seguida
     const a = byId('ags', novoId), c = a && byId('clientes', a.cli);
     const temZap = digits(c?.tel).length >= 10;
-    if (a && sinPend(a) && temZap && (mudou || !(old && sinPend(old)))) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro(c))} está guardado${a.sinAte ? ` até ${ateTxt(a.sinAte)}` : ''}. ${S.biz.sinal.pix ? 'A mensagem já leva o link com a chave Pix; ajuste se quiser.' : 'Ajuste a mensagem se quiser e combine como a pessoa vai pagar.'}`, nao: 'Agora não', tel: c.tel, padrao: msgSinal(a) });
+    if (a && cobraSin(a) && temZap && (mudou || !(old && sinPend(old)))) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro(c))} está guardado${a.sinAte ? ` até ${ateTxt(a.sinAte)}` : ''}. ${S.biz.sinal.pix ? 'A mensagem já leva o link com a chave Pix; ajuste se quiser.' : 'Ajuste a mensagem se quiser e combine como a pessoa vai pagar.'}`, nao: 'Agora não', tel: c.tel, padrao: msgSinal(a) });
     else if (a && temZap && sinRec(a) && !(old && sinRec(old))) mMsg({ titulo: 'Avisar que está confirmado?', sub: `Sinal recebido. Quer avisar ${esc(primeiro(c))} pelo WhatsApp?`, nao: 'Agora não', tel: c.tel, padrao: `Recebemos o sinal de ${brl(a.sinal)}. ${preencher(modelo('confirmacao'), varsAg(a))}` });
     else if (a && mudou && temZap) mMsg({ titulo: id ? 'Avisar da mudança?' : 'Mandar confirmação?', sub: `${id ? 'Horário reagendado' : 'Agendamento criado'}. Quer avisar ${esc(primeiro(c))} pelo WhatsApp? O texto já está pronto; ajuste se quiser.`, nao: 'Agora não', tel: c.tel, padrao: preencher(modelo('confirmacao'), varsAg(a)) });
   },
@@ -2194,9 +2193,6 @@ const F = {
     close(); ui.dia = v.data; await recarregar();
     const outro = semAcento(r.cliente || nome) !== semAcento(nome);
     toast(outro ? `Horário marcado. Este WhatsApp já estava cadastrado como ${r.cliente}.` : 'Horário marcado');
-    // com o sinal ligado, a pessoa precisa receber o link para pagar antes do prazo
-    const a = byId('ags', r.id);
-    if (a && +r.sinal > 0) mMsg({ titulo: 'Pedir o sinal?', sub: `O horário de ${esc(primeiro({ nome: r.cliente }))} está guardado até ${ateTxt(r.sinal_ate)}. A mensagem já leva o link com a chave Pix e sai do seu WhatsApp.`, nao: 'Agora não', tel, padrao: msgSinal({ ...a, sinAte: r.sinal_ate }) });
   },
   async falta(v, id) { close(); await upAg(id, { status: 'falta', multa: +v.multa || 0, multa_paga: false, ...devolveSinal(v) }, 'Falta registrada'); },
   async cancelar(v, id) { close(); await upAg(id, { status: 'cancelado', ...devolveSinal(v) }, 'Agendamento cancelado'); },
@@ -2490,7 +2486,7 @@ document.addEventListener('input', e => {
   if (pv && !ui.cmd.editouPag && ui.cmd.pags.length === 1) { pv.value = T.falta ? String(T.falta) : ''; ui.cmd.pags[0].valor = pv.value; T = cmdTotais(); }
   $('#cmd-tot').innerHTML = T.html; const rb = $('#cmd-receber'); if (rb) rb.textContent = T.rec ? `Receber ${brl(Math.min(T.rec, T.falta))}` : T.falta ? 'Receber' : 'Fechar comanda';
 });
-document.addEventListener('input', e => { if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') { e.target.form.dataset.sinfixo = '1'; poeSinal(); } else if (e.target.id === 'a-sinpago') poeSinal(); });
+document.addEventListener('input', e => { if (e.target.id === 'a-valor') poeSinal(); else if (e.target.id === 'a-sinal') poeSinal(); else if (e.target.id === 'a-sinpago') poeSinal(); });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { ui.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) { } } });
 document.addEventListener('focusin', e => { if (e.target.id?.startsWith('mod-')) ui.ta = e.target; });
 addEventListener('hashchange', () => { close(); render(); });
