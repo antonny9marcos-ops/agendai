@@ -12,6 +12,8 @@ Construída e testada só neste computador. **Nada foi aplicado no banco real ne
 - `supabase/functions/assinatura/`: assinar, trocar, cancelar, fatura e os avisos do Asaas. Publicar com verify_jwt desligado. Secrets: `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_AMBIENTE` (`producao` só na conta de verdade).
 - Testes: `node --test testes/*.test.mjs` (48); banco local (70) e telas no simulador (56).
 
+**Telas aprovadas pelo usuário em 30/12/2026.** Versão pronta para publicar, ainda no endereço antigo: ramo `assinatura-publicar` (v48). Aplicar `migracao_assinatura.sql` no banco real foi bloqueado pelo modo automático: só com o ok dele. Ordem: banco, função `assinatura`, app. Se isto for ao ar antes do endereço novo, a versão do endereço passa a ser a 49.
+
 Decisões de Claude que o usuário ainda pode mudar: 5 dias de tolerância na mensalidade atrasada; trocar de plano vale na hora e o preço muda na próxima cobrança; quem assina antes do fim do teste não perde os dias; bloqueado, dá para baixar clientes e atendimentos; nos termos, 7 dias para pedir o dinheiro de volta na primeira contratação e aviso de 30 dias antes de mudar preço.
 
 A conferir no Asaas de testes: página de cartão com cliente criado só com nome e CPF; primeira cobrança do cartão com data de hoje; formato da imagem (`imageBase64`); se o aviso de cartão chega com o mesmo `customer`; quais avisos marcar no webhook (`PAYMENT_*` e `SUBSCRIPTION_*`).
