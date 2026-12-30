@@ -914,7 +914,7 @@ function rowAg(a) {
 const txtSinal = a => !a.sinal ? '' : sinPend(a) ? ` · sinal de ${brl(a.sinal)}${a.sinAv ? ' para conferir' : a.sinAte ? ` até ${ateTxt(a.sinAte)}` : ''}` : a.sinDev ? ` · sinal de ${brl(a.sinal)} devolvido` : sinFicou(a) ? ` · sinal de ${brl(a.sinal)} ficou com você` : sinRec(a) && !a.pago ? ` · sinal de ${brl(a.sinal)} pago` : '';
 // o que o funcionário mudou na comanda (só o administrador recebe este registro)
 const txtEquipe = a => { const l = a.log || [], v = l.filter(x => x.valor_de != null), f = a.pago && l.at(-1)?.fechou && l.at(-1); return (v.length && r2(v[0].valor_de) !== r2(a.valor) ? ` · valor era ${brl(v[0].valor_de)}, mudado por ${esc(v.at(-1).por.split(' ')[0])}` : '') + (f ? ` · comanda fechada por ${esc(f.por.split(' ')[0])}` : ''); };
-const logTxt = x => [x.valor_de != null && `mudou o valor de ${brl(x.valor_de)} para ${brl(x.valor)}`, x.desconto_de != null && `desconto de ${brl(x.desconto_de)} para ${brl(x.desconto)}`, x.itens && 'mudou os itens', x.sinal_de != null && `sinal de ${brl(x.sinal_de)} para ${brl(x.sinal)}`, x.recebeu && `recebeu ${brl(x.recebeu)}`, x.fechou && 'fechou a comanda'].filter(Boolean).join(', ');
+const logTxt = x => [x.servico_de && `trocou ${esc(x.servico_de)} por ${esc(x.servico)}`, x.valor_de != null && `mudou o valor de ${brl(x.valor_de)} para ${brl(x.valor)}`, x.desconto_de != null && `desconto de ${brl(x.desconto_de)} para ${brl(x.desconto)}`, x.itens && 'mudou os itens', x.sinal_de != null && `sinal de ${brl(x.sinal_de)} para ${brl(x.sinal)}`, x.recebeu && `recebeu ${brl(x.recebeu)}`, x.fechou && 'fechou a comanda'].filter(Boolean).join(', ');
 const boxLog = a => !gestor() || !a.log?.length ? '' : `<h3 style="margin-top:16px">O que a equipe fez nesta comanda</h3>${[...a.log].reverse().map(x => { const q = local(x.em), t = logTxt(x); return `<div class="row"><div class="g"><b>${esc(x.por)}</b><small>${dBR(q.data)} às ${q.hora} · ${t}</small></div></div>`; }).join('')}`;
 const bloqDia = b => b.de === b.ate ? dBR(b.de) : `${dBR(b.de)} a ${dBR(b.ate)}`, bloqHora = b => b.ini ? `${b.ini} às ${b.fim}` : 'o dia todo';
 const bloqQuem = b => !b.pro ? 'toda a equipe' : byId('equipe', b.pro)?.nome || '';
@@ -1444,14 +1444,17 @@ function boxProcs() {
 // depois de mudar procedimento, serviço, profissional ou dia: refaz valores, fim e horários livres
 function procMudou() {
   const f = $('#mbox form'); if (!f) return; if (f.dataset.form === 'balcao') { poeFim(); return; }
-  const h = f.hora.value, ign = f.dataset.id || undefined, ok = h && f.data.value && fazTudo(f) && cabe(f.data.value, f.pro.value, h, durForm(f), ign);
+  const ign = f.dataset.id || undefined, sua = horaSua(f), h = f.hora.value || sua, ok = h && f.data.value && fazTudo(f) && (h === sua || cabe(f.data.value, f.pro.value, h, durForm(f), ign));
   poeSinal(); fillHoras(ok ? h : null, ign, !ok && (h || f.hora.options[0]?.text === 'Escolha o horário'));   // o horário escolhido não coube: a pessoa escolhe outro, o app não troca sozinho
 }
+// ao editar, a hora que já era da pessoa vale mesmo se já começou ou passa do expediente, desde que não encoste em outro horário
+const horaSua = f => { const a = byId('ags', f.dataset.id); return a && a.data === f.data.value && a.pro === f.pro.value && !busy(a.data, a.pro, tm(a.hora), durForm(f), a.id) ? a.hora : ''; };
 function infoAg() {
   const f = $('#mbox form'), inf = $('#a-info'); if (!inf || !f?.elements.valor) return; const n = (ui.procs || []).length, quem = byId('equipe', f.pro.value)?.nome.split(' ')[0];
   $('#a-vlab').textContent = n ? `Valor de ${byId('servicos', f.srv.value)?.nome || 'serviço'} (R$)` : 'Valor (R$)';
-  inf.innerHTML = !fazTudo(f) ? '' : n ? `<b>Total: ${brl((+f.elements.valor.value || 0) + somaProcs())} · ${durTxt(durForm(f))}</b> com ${esc(quem)}. A agenda fica reservada pelo tempo dos ${n + 1} procedimentos.`
-    : `Preço normal com ${esc(quem)}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min. Mudar o valor aqui vale só para este horário.`;
+  const a = byId('ags', f.dataset.id), fim = a && tm(a.hora) + durForm(f), px = a && a.data === f.data.value && a.pro === f.pro.value && S.ags.filter(x => x.id !== a.id && x.pro === a.pro && x.data === a.data && x.status !== 'cancelado' && tm(x.hora) >= tm(a.hora) && tm(x.hora) < fim).sort((x, y) => x.hora.localeCompare(y.hora))[0];
+  inf.innerHTML = (px && fazTudo(f) ? `<b>Das ${a.hora} até ${hm(fim)} não cabe:</b> ${esc(byId('clientes', px.cli)?.nome || 'outra pessoa')} está às ${px.hora}. Escolha outro horário ou mude o horário dela antes.<br>` : '') + (!fazTudo(f) ? '' : n ? `<b>Total: ${brl((+f.elements.valor.value || 0) + somaProcs())} · ${durTxt(durForm(f))}</b> com ${esc(quem)}. A agenda fica reservada pelo tempo dos ${n + 1} procedimentos.`
+    : `Preço normal com ${esc(quem)}: ${brl(precoDe(f.pro.value, f.srv.value))} · ${durSrv(f.pro.value, f.srv.value)} min. Mudar o valor aqui vale só para este horário.`);
 }
 // valor do agendamento: começa no preço de quem atende e o administrador pode combinar outro
 function poeValor(v) { const f = $('#mbox form'), c = f?.elements.valor; if (c) c.value = r2(v ?? precoDe(f.pro.value, f.srv.value)).toFixed(2); poeSinal(); }
@@ -1485,7 +1488,9 @@ const cabe = (data, pro, hora, dur, ign) => { const h = horaPro(pro), m = tm(hor
 function fillHoras(keep, ign, perdeu) {
   const f = $('#mbox form'); if (!f) return; const l = fazTudo(f) ? slots(f.data.value, f.pro.value, durForm(f), ign) : [];
   infoAg();
-  if (keep && !l.includes(keep)) l.unshift(keep);
+  const sua = fazTudo(f) && horaSua(f); if (sua && !l.includes(sua)) l.push(sua);
+  if (keep && !l.includes(keep)) l.push(keep);
+  l.sort();
   const motivo = !fazTudo(f) ? `Este profissional não faz ${ui.procs?.length ? 'todos estes procedimentos' : 'este serviço'}` : !trabalha(f.pro.value, f.data.value) ? 'Folga do profissional neste dia' : diaFechado(f.data.value, f.pro.value) ? 'Agenda fechada neste dia' : 'Sem horários livres';
   f.hora.innerHTML = l.length ? (perdeu ? '<option value="">Escolha o horário</option>' : '') + l.map(h => `<option ${h === keep ? 'selected' : ''}>${h}</option>`).join('') : `<option value="">${motivo}</option>`;
 }
@@ -1529,7 +1534,7 @@ function diaADia(id) {
 // ui.cmd guarda a comanda enquanto ela é editada; só vai para o banco ao salvar ou receber
 function cmdIniciar(id) {
   const a = byId('ags', id); if (!a) return null;
-  ui.cmd = { id, valor: base(a), itens: (a.itens || []).map(i => ({ ...i })), desc: +a.desc || 0, gorj: +a.gorj || 0, sinal: sinRec(a), pags: [{ forma: 'pix', valor: '' }], editouPag: false };
+  ui.cmd = { id, srv: '', valor: base(a), itens: (a.itens || []).map(i => ({ ...i })), desc: +a.desc || 0, gorj: +a.gorj || 0, sinal: sinRec(a), pags: [{ forma: 'pix', valor: '' }], editouPag: false };
   return ui.cmd;
 }
 const cmdTmp = () => { const c = ui.cmd, a = byId('ags', c.id); return { ...a, valor: c.valor, itens: c.itens, desc: c.desc, gorj: c.gorj }; };
@@ -1571,7 +1576,8 @@ function mComanda(id, manter) {
     <p class="mut" style="font-size:13px;margin:6px 0 0">Pode receber só uma parte: o resto fica em aberto até a próxima vez. Em dinheiro, digite o valor que a pessoa entregou e o app calcula o troco.</p>`;
   modal(`<h2>Comanda · ${esc(cl?.nome || '')}</h2><p class="mut" style="margin-top:-6px">${esc(pr?.nome || '')} · ${diaTxt(a.data)} às ${a.hora}${a.origem === 'balcao' ? ' · sem horário marcado' : ''}</p><button type="button" class="btn s cmd-hora" data-act="cmdhora" data-id="${id}">Mudar horário</button>
   <form data-form="comanda" data-id="${id}">
-  <div class="row"><div class="g"><b>${esc(sv?.nome || 'Serviço')}</b><small>serviço do atendimento</small></div>${fechada ? `<b>${brl(c.valor)}</b>` : `<label class="sr" for="cvalor">Valor de ${esc(sv?.nome || 'serviço')}</label><input id="cvalor" name="cvalor" type="number" min="0" step="0.01" inputmode="decimal" value="${c.valor}" style="width:120px">`}</div>
+  <div class="row">${fechada ? `<div class="g"><b>${esc(sv?.nome || 'Serviço')}</b><small>serviço do atendimento</small></div><b>${brl(c.valor)}</b>` : `<div class="g"><label for="cmd-srv" style="margin-top:0">Serviço do atendimento</label><select id="cmd-srv" aria-describedby="cmd-srvd"><option value="">${esc(sv?.nome || 'Serviço removido')}</option>${(gestor() ? S.servicos : S.catalogo).filter(x => x.id !== a.srv && (gestor() || x.nome !== sv?.nome)).map(x => `<option value="${x.id}" ${x.id === c.srv ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div><label class="sr" for="cvalor">Valor de ${esc((c.srv && byId('servicos', c.srv)?.nome) || sv?.nome || 'serviço')}</label><input id="cvalor" name="cvalor" type="number" min="0" step="0.01" inputmode="decimal" value="${c.valor}" style="width:120px;align-self:flex-end">`}</div>
+  ${fechada ? '' : `<p class="mut" id="cmd-srvd" style="font-size:13px;margin:4px 0 0">${c.srv ? `Era ${esc(sv?.nome || 'outro serviço')}. A troca vale quando você salvar.` : 'Fez outro procedimento? Troque aqui.'}</p>`}
   ${linhas}
   ${fechada ? '' : `<div class="grid2" style="margin-top:10px"><div><label for="cmd-sel">Acrescentar</label><select id="cmd-sel">${opcoes}</select></div><div style="display:flex;align-items:flex-end"><button type="button" class="btn" data-act="cmdadd" style="width:100%">Acrescentar na comanda</button></div></div>
   <div id="cmd-outro" class="grid2" hidden><div><label for="cmd-on">Nome do item</label><input id="cmd-on" maxlength="60" placeholder="Ex.: Hidratação extra"></div><div><label for="cmd-ov">Valor (R$)</label><input id="cmd-ov" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
@@ -2119,7 +2125,7 @@ const F = {
   },
   async comanda(v, id) {
     cmdLer(); const c = ui.cmd, a = byId('ags', id); if (!c || !a) return;
-    const T = cmdTotais(), upd = { valor: r2(c.valor), itens: c.itens.map(i => ({ tipo: i.tipo, ref: i.ref || null, nome: i.nome, valor: r2(i.valor), qtd: i.qtd || 1, ...(i.dur ? { dur: i.dur } : {}) })), desconto: Math.min(r2(c.desc), bruto(cmdTmp())), gorjeta: r2(c.gorj) };
+    const T = cmdTotais(), upd = { valor: r2(c.valor), itens: c.itens.map(i => ({ tipo: i.tipo, ref: i.ref || null, nome: i.nome, valor: r2(i.valor), qtd: i.qtd || 1, ...(i.dur ? { dur: i.dur } : {}) })), desconto: Math.min(r2(c.desc), bruto(cmdTmp())), gorjeta: r2(c.gorj), ...(c.srv && gestor() ? { servico_id: c.srv } : {}) };
     const sin = r2(c.sinal), sinAnt = sinRec(a);
     if (sin > val(cmdTmp()) + r2(c.gorj) + 0.004) { falha('O sinal passa do total da comanda. Confira o valor.', '[name=csinal]'); return; }
     if (sin !== sinAnt) Object.assign(upd, sin ? { sinal: sin, sinal_em: a.sinEm || new Date().toISOString(), sinal_devolvido_em: null } : { sinal: 0 }, { sinal_mudou_em: new Date().toISOString(), sinal_mudou_por: byId('equipe', S.meuPro)?.nome || 'Administrador' });
@@ -2140,7 +2146,7 @@ const F = {
       else msg = `Pagamento registrado. Falta ${brl(T.falta - soma)}`;
     }
     // o funcionário salva pela função do banco, que refaz a conta e só aceita pagamentos novos
-    if (!await q(gestor() ? db.from('agendamentos').update(upd).eq('id', id) : db.rpc('salvar_minha_comanda', { p_id: id, p_valor: upd.valor, p_itens: upd.itens, p_desconto: upd.desconto, p_gorjeta: upd.gorjeta, p_sinal: sin, p_novos: recebidos, p_receber: v.acao === 'receber' }))) return;
+    if (!await q(gestor() ? db.from('agendamentos').update(upd).eq('id', id) : db.rpc('salvar_minha_comanda', { p_id: id, p_valor: upd.valor, p_itens: upd.itens, p_desconto: upd.desconto, p_gorjeta: upd.gorjeta, p_sinal: sin, p_novos: recebidos, p_receber: v.acao === 'receber', ...(c.srv ? { p_servico: c.srv } : {}) }))) return;
     close(); ui.cmd = null; await recarregar();
     const b = byId('ags', id), cl = byId('clientes', b?.cli);
     if (fechou) modal(`<h2>Comanda fechada</h2><p style="margin-top:0">${esc(cl?.nome || '')} · total ${brl(val(b))}${b.gorj ? ` + ${brl(b.gorj)} de gorjeta` : ''}.</p>${troco ? `<p style="font-size:20px"><b>Troco: ${brl(troco)}</b></p>` : ''}<div class="acts">${cl?.tel ? `<a class="btn" target="_blank" rel="noopener" href="${wa(cl.tel, msgRecibo(b))}">Enviar recibo no WhatsApp</a>` : ''}<button class="btn p" data-act="close">Pronto</button></div>`);
@@ -2498,6 +2504,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'caixadia' && t.value) { ui.caixa = t.value; render(); }
   else if (t.id === 'cmd-sel') { $('#cmd-outro').hidden = t.value !== 'outro'; }
   else if (t.id === 'b-cli') { $('#b-novo').hidden = !!t.value; }
+  else if (t.id === 'cmd-srv' && ui.cmd) { const c = ui.cmd, a = byId('ags', c.id); cmdLer(); c.srv = t.value; c.valor = c.srv ? precoDe(a.pro, c.srv) : base(a); mComanda(c.id, true); $('#cmd-srv')?.focus(); }
   else if (['b-srv', 'b-pro', 'b-hora'].includes(t.id)) poeFim();
   else if (t.id === 'b-fim') t.form.dataset.fimfixo = '1';
   else if (t.id.startsWith('lv-')) mudaLivres(t);
