@@ -47,6 +47,14 @@ test('Pix: cria cliente, assinatura e devolve a primeira cobrança', async () =>
   assert.equal(m.ass.assinatura_ref, 'sub_1'); assert.equal(m.ass.cliente_ref, 'cus_1'); assert.equal(m.ass.cancelada, false); assert.equal(m.preso, false);
   assert.ok(!JSON.stringify(m.rpcs).includes(CPF), 'CPF não vai para o nosso banco');
 });
+test('pediu Pix e o Asaas criou boleto: corrige para Pix', async () => {
+  const m = mundo({ asaas: (met, c) => c === '/subscriptions' ? j({ id: 'sub_1', billingType: 'BOLETO' }) : met === 'PUT' && c === '/subscriptions/sub_1' ? j({ id: 'sub_1', billingType: 'PIX' }) : null });
+  const r = await m.assina(); assert.equal(r.url, 'https://asaas/i/1'); assert.deepEqual(m.fez('PUT', '/subscriptions/sub_1')[0][2], { billingType: 'PIX', updatePendingPayments: true }); assert.equal(m.fez('DELETE', '/subscriptions').length, 0); assert.equal(m.ass.assinatura_ref, 'sub_1');
+});
+for (const [n, resposta] of [['continua boleto', () => j({ id: 'sub_1', billingType: 'BOLETO' })], ['recusa a troca', () => j({ errors: [{ code: 'x' }] }, 400)]]) test('Pix indisponível (' + n + '): apaga e avisa, nunca entrega boleto', async () => {
+  const m = mundo({ asaas: (met, c) => c === '/subscriptions' ? j({ id: 'sub_1', billingType: 'BOLETO' }) : met === 'PUT' && c.startsWith('/subscriptions') ? resposta() : null });
+  const r = await m.assina(); assert.match(r.erro, /Pix não está disponível/); assert.equal(m.fez('DELETE', '/subscriptions/sub_1').length, 1); assert.equal(m.ass.assinatura_ref, null); assert.equal(m.ass.cancelada, true); assert.equal(m.preso, false);
+});
 test('quem assina antes do fim do teste não perde dias', async () => { const m = mundo({ ctx: { teste_ate: '2027-01-20' } }); await m.assina(); assert.equal(m.fez('POST', '/subscriptions')[0][2].nextDueDate, '2027-01-20'); });
 test('cartão: página do Asaas, sem dado de cartão aqui', async () => {
   const m = mundo(), r = await m.assina({ forma: 'cartao', plano: 'equipe' }); assert.equal(r.url, 'https://asaas/chk_1');

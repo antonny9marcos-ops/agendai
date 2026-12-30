@@ -114,7 +114,16 @@ export function criaServidor({ env, buscar = fetch, espera = ms => new Promise(r
         await grava({ checkout_ref: k.id });
         return { url: k.link || `https://${real() ? '' : 'sandbox.'}asaas.com/checkoutSession/show?id=${k.id}` };
       }
-      const s = await asaas('POST', '/subscriptions', { customer: cus, billingType: 'PIX', value: valor, nextDueDate: vence, cycle: 'MONTHLY', description: texto, externalReference: neg, callback: { successUrl: `${site}?assinou=1#ajustes`, autoRedirect: true } });
+      let s = await asaas('POST', '/subscriptions', { customer: cus, billingType: 'PIX', value: valor, nextDueDate: vence, cycle: 'MONTHLY', description: texto, externalReference: neg, callback: { successUrl: `${site}?assinou=1#ajustes`, autoRedirect: true } });
+      // sem chave Pix valendo na conta, o Asaas aceita o pedido e cria boleto calado: tenta corrigir e, se não der, não cobra
+      if (s.billingType && s.billingType !== 'PIX') {
+        const c2 = await asaas('PUT', `/subscriptions/${s.id}`, { billingType: 'PIX', updatePendingPayments: true }).catch(() => ({}));
+        if (c2.billingType !== 'PIX') {
+          console.error('asaas: pediu Pix e veio', s.billingType);
+          await asaas('DELETE', `/subscriptions/${s.id}`);
+          throw new Aviso('O pagamento por Pix não está disponível agora. Tente mais tarde ou escolha cartão de crédito.');
+        }
+      }
       await grava({ assinatura_ref: s.id, cancelada: false });
       const url = await faturaDe(s.id, 4);
       return url ? { url } : { ok: true, espera: true };
