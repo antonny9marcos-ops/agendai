@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v54';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v55';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -115,7 +115,7 @@ async function religaSessao(renova) {
 let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
-const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar', eqModo: 'mes', eqDia: today(), eqMes: today().slice(0, 7) };
+const ui = { lembAba: 'horarios', msg: null, lembDia: null, dia: today(), modo: 'dia', mes: today().slice(0, 7), busca: '', authModo: 'entrar', eqAba: 'ganhos', eqModo: 'mes', eqDia: today(), eqMes: today().slice(0, 7) };
 // convite da equipe: link novo leva o token secreto (?convite=<token>); link antigo levava o e-mail
 const conviteParam = new URLSearchParams(location.search).get('convite') || '';
 const conviteToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conviteParam) ? conviteParam : '';
@@ -380,7 +380,7 @@ async function carregarTudo() {
   if (!gestor()) return carregarMinhaAgenda();
   const n = S.biz.id, de = toISO(addD(today(), -200), '00:00'), ate = toISO(addD(today(), 180), '00:00');
   const semTab = e => { if (['PGRST205', '42P01'].includes(e.code)) return []; throw e; };
-  const [sv, pr, cl, ag, dp, cv, pd, au, cu, cd, ca, cp, ce, bq] = await Promise.all([
+  const [sv, pr, cl, ag, dp, cv, pd, au, cu, cd, ca, cp, ce, bq, ep, ei] = await Promise.all([
     todas(() => db.from('servicos').select('*').eq('negocio_id', n).eq('ativo', true).order('nome')),
     todas(() => db.from('profissionais').select('*').eq('negocio_id', n).eq('ativo', true).order('criado_em')),
     todas(() => db.from('clientes').select('*').eq('negocio_id', n).order('nome')),
@@ -390,8 +390,11 @@ async function carregarTudo() {
     todas(() => db.from('produtos').select('*').eq('negocio_id', n).eq('ativo', true).order('nome')).catch(() => []),
     // lembrete automático: só aparece quando o servidor diz que está disponível
     Promise.resolve(db.rpc('lembretes_auto', { p_negocio: n })).then(r => r.data).catch(() => null),
-    ...['cursos', 'curso_dias', 'curso_alunos', 'curso_pagamentos', 'curso_despesas', 'bloqueios'].map(x => todas(() => db.from(x).select('*').eq('negocio_id', n).order('id')).catch(semTab))
+    ...['cursos', 'curso_dias', 'curso_alunos', 'curso_pagamentos', 'curso_despesas', 'bloqueios', 'equipe_pagamentos'].map(x => todas(() => db.from(x).select('*').eq('negocio_id', n).order('id')).catch(semTab)),
+    todas(() => db.from('equipe_pagamento_itens').select('*').eq('negocio_id', n).order('agendamento_id').order('profissional_id')).catch(semTab)
   ]);
+  S.eqPags = ep.map(x => ({ id: x.id, pro: x.profissional_id, valor: +x.valor, forma: x.forma, data: x.data, em: x.criado_em })).sort((a, b) => (b.data + b.em).localeCompare(a.data + a.em));
+  S.eqItens = new Map(ei.map(x => [x.agendamento_id + x.profissional_id, { ag: x.agendamento_id, pro: x.profissional_id, pag: x.pagamento_id, pct: +x.pct, ganho: +x.ganho }]));
   S.cAlunos = ca.map(a => ({ id: a.id, curso: a.curso_id, nome: a.nome, tel: a.telefone || '', valor: +a.valor })).sort((a, b) => a.nome.localeCompare(b.nome));
   S.cPags = cp.map(x => ({ id: x.id, aluno: x.aluno_id, curso: x.curso_id, valor: +x.valor, forma: x.forma, data: x.data, insc: !!x.inscricao }));
   S.cDesp = ce.map(x => ({ id: x.id, curso: x.curso_id, desc: x.descricao, valor: +x.valor, data: x.data }));
@@ -532,7 +535,20 @@ const pendLemb = d => S.ags.filter(a => a.data === d && a.status === 'marcado' &
 const inMes = (d, m) => d.slice(0, 7) === m;
 // Ganhos de um profissional numa lista de atendimentos (só concluídos e pagos)
 // c = comissão (só serviços), g = gorjetas (100% do profissional, fora do faturamento)
-const comDe = (ags, p) => { const as = ags.filter(a => a.pro === p.id && a.status === 'concluido' && a.pago); const v = as.reduce((t, a) => t + val(a), 0), b = as.reduce((t, a) => t + valCom(a), 0), g = as.reduce((t, a) => t + (+a.gorj || 0), 0); return { p, n: as.length, v, c: b * (+p.com || 0) / 100, g }; };
+// a comissão de cada atendimento, em centavos exatos; o que já foi acertado fica com a porcentagem do dia do acerto
+const comAg = (a, p) => r2(valCom(a) * (S.eqItens?.get(a.id + p.id)?.pct ?? (+p.com || 0)) / 100);
+const ganhoAg = (a, p) => r2(comAg(a, p) + (+a.gorj || 0));
+const fechada = a => a.status === 'concluido' && a.pago;
+const comDe = (ags, p) => { const as = ags.filter(a => a.pro === p.id && fechada(a)), s = f => r2(as.reduce((t, a) => t + f(a), 0)); return { p, n: as.length, v: s(val), c: s(a => comAg(a, p)), g: s(a => +a.gorj || 0) }; };
+// Quanto falta pagar a uma pessoa: atendimentos que ainda não entraram em nenhum pagamento (até o dia escolhido)
+// mais o que sobrou (ou passou) dos pagamentos anteriores. Se uma comanda já acertada mudar, a diferença aparece na sobra.
+function acerto(p, ate = today()) {
+  const novos = S.ags.filter(a => a.pro === p.id && fechada(a) && a.data <= ate && !S.eqItens.has(a.id + p.id)).map(a => ({ a, v: ganhoAg(a, p) })).filter(x => x.v > 0);
+  const vale = i => { const a = byId('ags', i.ag); return !a || (a.status === 'concluido' && !a.pago) ? i.ganho : a.pro === p.id && fechada(a) ? ganhoAg(a, p) : 0; };
+  const pags = S.eqPags.filter(x => x.pro === p.id), novo = r2(novos.reduce((t, x) => t + x.v, 0));
+  const sobra = r2([...S.eqItens.values()].filter(i => i.pro === p.id).reduce((t, i) => t + vale(i), 0) - pags.reduce((t, x) => t + x.valor, 0));
+  return { p, novos, novo, sobra, total: r2(novo + sobra), ult: pags[0] };
+}
 const mesAnt = m => { const [y, mo] = m.split('-').map(Number); return ymd(new Date(y, mo - 2, 1)).slice(0, 7); };
 function fin(m) {
   const ags = S.ags.filter(a => inMes(a.data, m));
@@ -1154,7 +1170,41 @@ function vServicos() {
   <h2 class="sec" style="display:flex;justify-content:space-between;align-items:center;gap:12px">Produtos <button class="btn s" data-act="prod">Novo produto</button></h2>
   <div class="box" style="padding:6px 12px"><table class="stack"><thead><tr><th>Produto</th><th>Preço</th><th>Vendidos no mês</th></tr></thead><tbody>${S.produtos.map(x => `<tr class="click" data-act="prod" data-id="${x.id}"><td><button type="button" class="lnk" data-act="prod" data-id="${x.id}">${esc(x.nome)}</button></td><td>${brl(x.preco)}</td><td>${S.ags.filter(a => a.pago && inMes(a.data, today().slice(0, 7))).reduce((t, a) => t + (a.itens || []).filter(i => i.ref === x.id).reduce((u, i) => u + (+i.qtd || 1), 0), 0)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhum produto. Cadastre o que você vende no balcão (shampoo, esmalte, ração...) para lançar na comanda com um toque.</td></tr>'}</tbody></table></div><p class="mut">Produtos não aparecem no link de agendamento e não entram na comissão da equipe.</p>`;
 }
+const abasEq = () => `<div class="seg2 abas" role="tablist">${[['ganhos', 'Ganho geral'], ['pagar', 'Pagamentos']].map(([k, t]) => `<button role="tab" aria-selected="${ui.eqAba === k}" class="${ui.eqAba === k ? 'on' : ''}" data-act="eqaba" data-id="${k}">${t}</button>`).join('')}</div>`;
+const txtPagar = v => v < 0 ? `${brl(-v)} adiantado` : brl(v);
+function vEqPagar() {
+  const l = S.equipe.filter(p => p.uid !== user.id || p.com > 0).map(p => acerto(p)), tot = l.reduce((t, x) => t + Math.max(0, x.total), 0), h = S.eqPags.slice(0, ui.eqMais ? 500 : 10);
+  const linha = x => `<tr><td><div class="pcel">${avatar(x.p)}<div><b>${esc(x.p.nome)}</b><small class="mut">${x.p.com ? `${x.p.com}% de comissão` : 'Sem porcentagem definida'}</small></div></div></td><td>${x.ult ? dBR(x.ult.data) : 'Nenhum ainda'}</td><td>${x.novos.length}</td><td><b>${txtPagar(x.total)}</b></td><td><button type="button" class="btn s ${x.total > 0 ? 'p' : ''}" data-act="eqpagar" data-id="${x.p.id}" aria-label="Pagar ${esc(x.p.nome)}">Pagar</button></td></tr>`;
+  return head('Equipe', '<div class="ctl"><button class="btn p" data-act="pro">Novo profissional</button></div>') + abasEq() + `<h2 class="sec" style="margin-top:20px">Falta pagar</h2>${l.length ? `<div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Último pagamento</th><th>Atendimentos</th><th>A pagar</th><th></th></tr></thead><tbody>${l.map(linha).join('')}${l.length > 1 ? `<tr><td><b>Total a pagar</b></td><td></td><td><b>${l.reduce((t, x) => t + x.novos.length, 0)}</b></td><td><b>${brl(tot)}</b></td><td></td></tr>` : ''}</tbody></table></div><p class="mut nota">Conta as comandas fechadas desde o último pagamento. Quando você anota um pagamento, a conta recomeça. O Ganho geral não muda.</p>` : '<div class="box"><p class="mut" style="margin:0">Cadastre um profissional e a porcentagem dele para acompanhar os pagamentos aqui.</p></div>'}
+  <h2 class="sec" style="margin-top:24px">Pagamentos feitos</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Dia</th><th>Profissional</th><th>Forma</th><th>Valor</th><th></th></tr></thead><tbody>${h.map(x => `<tr><td>${dBR(x.data)}/${x.data.slice(0, 4)}</td><td>${esc(nomePro(x.pro))}</td><td>${FORMAS[x.forma]}</td><td><b>${brl(x.valor)}</b></td><td><button type="button" class="btn s" data-act="eqver" data-id="${x.id}" aria-label="Ver pagamento de ${esc(nomePro(x.pro))} em ${dBR(x.data)}">Ver</button></td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum pagamento anotado ainda.</td></tr>'}</tbody></table></div>${S.eqPags.length > h.length ? '<div class="acts"><button type="button" class="btn" data-act="eqmais">Ver todos</button></div>' : ''}
+  <p class="mut nota">O pagamento da equipe não entra em Despesas: o Financeiro já desconta a comissão do lucro.</p>`;
+}
+const nomePro = id => byId('equipe', id)?.nome || 'Fora da equipe';
+const linhasGanho = l => `<div class="pg-l">${l.map(([a, v]) => `<div class="row"><div class="g"><b>${a ? esc(nomesSrv(a) || 'Atendimento') : 'Atendimento antigo'}</b><small>${a ? `${dBR(a.data)} · ${esc(byId('clientes', a.cli)?.nome || 'Cliente sem cadastro')}` : 'fora do período que o app mostra'}</small></div><b>${brl(v)}</b></div>`).join('')}</div>`;
+// "Já paguei" só anota: o dinheiro sai por fora (Pix no banco, dinheiro na mão)
+function mPagar(id) {
+  const p = byId('equipe', id); if (!p) return;
+  modal(`<h2>Pagar ${esc(p.nome)}</h2><form data-form="eqpagar" data-id="${id}" data-pg="${uuid()}"><label for="pg-ate">Contar atendimentos até</label><input id="pg-ate" name="ate" type="date" required max="${today()}" value="${today()}"><div id="pg-conta" aria-live="polite"></div>${camposPag('', 'Valor pago (R$)')}<p id="pg-falta" class="mut" style="margin:10px 0 0" aria-live="polite"></p><p class="mut" style="font-size:13px;margin:10px 0 0">O app só anota. Faça o Pix ou entregue o dinheiro antes de tocar em "Já paguei".</p><div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn p">Já paguei</button></div></form>`);
+  poePagar(true);
+}
+function poePagar(conta) {
+  const f = $('#mbox form[data-form=eqpagar]'); if (!f) return;
+  const x = acerto(byId('equipe', f.dataset.id), f.ate.value || today());
+  if (conta) {
+    const ab = S.ags.filter(a => a.pro === x.p.id && a.status === 'concluido' && !a.pago && a.data <= (f.ate.value || today())).length;
+    $('#pg-conta').innerHTML = `<dl class="dl pg-dl"><dt>${x.novos.length === 1 ? '1 atendimento' : `${x.novos.length} atendimentos`}</dt><dd>${brl(x.novo)}</dd>${x.sobra ? `<dt>${x.sobra > 0 ? 'Faltou de antes' : 'Já adiantado'}</dt><dd>${x.sobra < 0 ? '− ' : ''}${brl(Math.abs(x.sobra))}</dd>` : ''}<dt><b>A pagar</b></dt><dd><b>${brl(Math.max(0, x.total))}</b></dd></dl>${ab ? `<p class="mut" style="font-size:13px;margin:0 0 8px">${ab === 1 ? '1 comanda ainda está aberta e entra' : `${ab} comandas ainda estão abertas e entram`} no próximo pagamento.</p>` : ''}${x.novos.length ? `<details><summary>Ver atendimentos</summary>${linhasGanho(x.novos.map(n => [n.a, n.v]))}</details>` : ''}`;
+    if (!f.dataset.mexeu) f.pago.value = x.total > 0 ? x.total : '';
+  }
+  const d = r2(x.total - r2(f.pago.value)); $('#pg-falta').textContent = !r2(f.pago.value) ? '' : d > 0 ? `Ficam faltando ${brl(d)} para o próximo pagamento.` : d < 0 ? `Passa ${brl(-d)} do que falta pagar. O app desconta no próximo.` : 'Depois deste pagamento, a conta recomeça.';
+}
+document.addEventListener('input', e => { const f = e.target.form; if (f?.dataset.form !== 'eqpagar') return; if (e.target.name === 'pago') f.dataset.mexeu = '1'; poePagar(e.target.name === 'ate'); });
+function mPagto(id) {
+  const x = S.eqPags.find(y => y.id === id); if (!x) return;
+  const l = [...S.eqItens.values()].filter(i => i.pag === id).map(i => [byId('ags', i.ag), i.ganho]).sort((a, b) => (a[0]?.data || '').localeCompare(b[0]?.data || ''));
+  modal(`<h2>Pagamento de ${esc(nomePro(x.pro))}</h2><dl class="dl pg-dl"><dt>Dia</dt><dd>${dBR(x.data)}/${x.data.slice(0, 4)}</dd><dt>Forma</dt><dd>${FORMAS[x.forma]}</dd><dt><b>Valor pago</b></dt><dd><b>${brl(x.valor)}</b></dd></dl><h3>${l.length ? 'Atendimentos deste pagamento' : 'Sem atendimentos: foi um adiantamento ou o que faltava de antes'}</h3>${linhasGanho(l)}<div class="acts"><button type="button" class="btn perigo" data-act="eqdel" data-id="${id}" style="margin-right:auto">Excluir pagamento</button><button type="button" class="btn" data-act="close">Fechar</button></div>`);
+}
 function vEquipe() {
+  if (ui.eqAba === 'pagar') return vEqPagar();
   const f = fin(today().slice(0, 7)), p = plano();
   const acesso = pr => {
     if (pr.uid === user.id) return '<span class="chip concluido">Você</span>';
@@ -1166,8 +1216,8 @@ function vEquipe() {
   const com = S.equipe.map(x => comDe(ags, x)), tot = com.reduce((t, x) => ({ n: t.n + x.n, v: t.v + x.v, c: t.c + x.c + x.g }), { n: 0, v: 0, c: 0 });
   const per = dia ? (ui.eqDia === today() ? 'hoje' : `em ${dBR(ui.eqDia)}`) : `em ${MES[+ui.eqMes.slice(5) - 1]}`;
   const ctl = `<div class="ctl"><span class="seg2"><button class="${dia ? 'on' : ''}" aria-pressed="${dia}" data-act="eqmodo" data-id="dia">Dia</button><button class="${dia ? '' : 'on'}" aria-pressed="${!dia}" data-act="eqmodo" data-id="mes">Mês</button></span>${dia ? `<input type="date" id="eqdia" value="${ui.eqDia}" aria-label="Dia">` : `<input type="month" id="eqmes" value="${ui.eqMes}" aria-label="Mês">`}<button class="btn p" data-act="pro">Novo profissional</button></div>`;
-  return head('Equipe', ctl) + `<p class="mut" style="margin-top:-6px">${S.ass ? `${S.equipe.length} de ${S.ass.limite} pessoas na equipe.` : `Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.`}${dono() ? ' Dê acesso ao app para cada funcionário cuidar da própria agenda e das comandas dos atendimentos dele pelo celular. Ele não vê comissão, financeiro nem os atendimentos dos outros.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
-  <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços. Abra um profissional para ver o dia a dia dele no mês.</p>`;
+  return head('Equipe', ctl) + abasEq() + `<p class="mut">${S.ass ? `${S.equipe.length} de ${S.ass.limite} pessoas na equipe.` : `Plano ${p.nome}: ${S.equipe.length} de ${p.pros} profissionais.`}${dono() ? ' Dê acesso ao app para cada funcionário cuidar da própria agenda e das comandas dos atendimentos dele pelo celular. Ele não vê comissão, financeiro nem os atendimentos dos outros.' : ''}</p><h2 class="sec">Números ${per}</h2><div class="box" style="padding:6px 12px;overflow-x:auto"><table class="stack"><thead><tr><th>Profissional</th><th>Comissão</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th>${dono() ? '<th>Acesso ao app</th>' : ''}</tr></thead><tbody>${com.map(x => `<tr class="click" data-act="pro" data-id="${x.p.id}"><td><div class="pcel">${avatar(x.p)}<div><button type="button" class="lnk" data-act="pro" data-id="${x.p.id}">${esc(x.p.nome)}</button><small class="mut">${esc(x.p.apres || resumoHorario(x.p))}</small></div></div></td><td>${x.p.com}%</td><td>${x.n}</td><td>${brl(x.v)}</td><td>${brl(x.c + x.g)}${x.g ? `<small class="mut" style="display:block">com ${brl(x.g)} de gorjetas</small>` : ''}</td>${dono() ? `<td>${acesso(x.p)}</td>` : ''}</tr>`).join('')}${S.equipe.length > 1 ? `<tr><td><b>Total da equipe</b></td><td></td><td><b>${tot.n}</b></td><td><b>${brl(tot.v)}</b></td><td><b>${brl(tot.c)}</b></td>${dono() ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>
+  <p class="mut nota">Conta só comandas fechadas. O ganho é a comissão sobre os serviços. Abra um profissional para ver o dia a dia dele no mês. O ganho geral não zera quando você paga: o que falta pagar está em Pagamentos.</p>`;
 }
 function vFin() {
   const m = ui.mes, f = fin(m), [y, mo] = m.split('-').map(Number), nd = new Date(y, mo, 0).getDate();
@@ -1591,7 +1641,7 @@ function mPro(id) {
 // Dia a dia do profissional no mês escolhido em Equipe
 function diaADia(id) {
   const p = byId('equipe', id), m = ui.eqMes, dias = {};
-  S.ags.filter(a => a.pro === id && inMes(a.data, m) && a.status === 'concluido' && a.pago).forEach(a => { const d = dias[a.data] ||= { n: 0, v: 0, c: 0 }; d.n++; d.v += val(a); d.c += valCom(a) * (+p.com || 0) / 100 + (+a.gorj || 0); });
+  S.ags.filter(a => a.pro === id && inMes(a.data, m) && a.status === 'concluido' && a.pago).forEach(a => { const d = dias[a.data] ||= { n: 0, v: 0, c: 0 }; d.n++; d.v += val(a); d.c += ganhoAg(a, p); });
   const ks = Object.keys(dias).sort().reverse();
   return `<h3 style="margin-top:20px">Dia a dia em ${MES[+m.slice(5) - 1]}</h3>${ks.length ? `<table class="stack"><thead><tr><th>Dia</th><th>Atendimentos</th><th>Gerado</th><th>Ganho</th></tr></thead><tbody>${ks.map(d => `<tr><td>${DOW[parse(d).getDay()]} ${dBR(d)}</td><td>${dias[d].n}</td><td>${brl(dias[d].v)}</td><td>${brl(dias[d].c)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhum atendimento pago neste mês.</p>'}`;
 }
@@ -1992,6 +2042,10 @@ const A = {
   async desconf(id) { const a = byId('ags', id); a.conf = null; render(); await q(db.from('agendamentos').update({ confirmado_em: null }).eq('id', id)); },
   lembdia(d) { ui.lembDia = d; render(); },
   acesso: id => mAcesso(id),
+  eqaba(x) { ui.eqAba = x; render(); $(`[data-act=eqaba][data-id=${x}]`)?.focus(); },
+  eqpagar: id => mPagar(id), eqver: id => mPagto(id), eqmais() { ui.eqMais = true; render(); },
+  eqdel(id) { const x = S.eqPags.find(y => y.id === id); confirmar('Excluir pagamento?', `Os ${brl(x.valor)} de ${esc(nomePro(x.pro))} voltam para "Falta pagar".`, 'eqdelok', id, 'Excluir pagamento', true); },
+  async eqdelok(id) { if (await q(db.from('equipe_pagamentos').delete().eq('id', id))) { close(); toast('Pagamento excluído. O valor voltou para "Falta pagar".'); await recarregar(); } },
   eqmodo(m) { ui.eqModo = m; render(); $(`[data-act=eqmodo][data-id=${m}]`)?.focus(); },
   delconvite(id) { confirmar('Cancelar convite?', 'O link enviado deixa de funcionar. Para dar acesso depois, será preciso criar um convite novo.', 'delconviteok', id, 'Cancelar convite', true); },
   async delconviteok(id) { close(); if (await q(db.from('convites').delete().eq('id', id))) { toast('Convite cancelado'); await recarregar(); } },
@@ -2008,7 +2062,7 @@ const A = {
   delcli() { const id = $('#mbox form').dataset.id; confirmar('Excluir cadastro?', 'O cadastro e todo o histórico de agendamentos dele serão apagados. Não dá para desfazer.', 'delcliok', id, 'Excluir cadastro', true); },
   async delcliok(id) { close(); if (await q(db.from('clientes').delete().eq('id', id))) await recarregar(); },
   async delsrv() { const id = $('#mbox form').dataset.id, nome = byId('servicos', id)?.nome || 'Serviço'; close(); if (await q(db.from('servicos').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido`, { desfazer: () => volta('servicos', id, `${nome} voltou`) }); await recarregar(); } },
-  async delpro() { const id = $('#mbox form').dataset.id; if (S.fechado.some(x => x.curso && x.pro === id && x.data >= today())) { falha('Este profissional tem curso marcado. Mude quem ministra ou cancele o curso antes de remover.'); return; } if (S.ags.some(a => a.pro === id && a.status === 'marcado' && a.data >= today())) { falha('Reagende os horários marcados deste profissional antes de remover.'); return; } const nome = byId('equipe', id)?.nome || 'Profissional'; close(); if (await q(db.from('profissionais').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido da equipe`, { desfazer: () => volta('profissionais', id, `${nome} voltou para a equipe`) }); await recarregar(); } },
+  async delpro() { const id = $('#mbox form').dataset.id; if (S.fechado.some(x => x.curso && x.pro === id && x.data >= today())) { falha('Este profissional tem curso marcado. Mude quem ministra ou cancele o curso antes de remover.'); return; } if (S.ags.some(a => a.pro === id && a.status === 'marcado' && a.data >= today())) { falha('Reagende os horários marcados deste profissional antes de remover.'); return; } const nome = byId('equipe', id)?.nome || 'Profissional', deve = acerto(byId('equipe', id)).total; close(); if (await q(db.from('profissionais').update({ ativo: false }).eq('id', id))) { toast(`${nome} removido da equipe${deve > 0 ? `. Ainda faltava pagar ${brl(deve)}` : ''}`, { desfazer: () => volta('profissionais', id, `${nome} voltou para a equipe`) }); await recarregar(); } },
   desp() { modal(`<h2>Nova despesa</h2><form data-form="desp"><label for="d-desc">Descrição</label><input id="d-desc" name="desc" required><div class="grid2"><div><label for="d-val">Valor (R$)</label><input id="d-val" type="number" min="0" step="0.01" name="valor" required></div><div><label for="d-tipo">Tipo</label><select id="d-tipo" name="tipo"><option value="variavel">Variável</option><option value="fixa">Fixa (repete todo mês)</option></select></div></div><label for="d-data">Data</label><input id="d-data" type="date" name="data" value="${ui.mes === today().slice(0, 7) ? today() : ui.mes + '-01'}">${foot()}</form>`); },
   deldesp(id) { const d = fin(ui.mes).desp.find(x => x.id === id); confirmar('Excluir despesa?', `${esc(d?.desc || 'Esta despesa')} (${brl(d?.valor || 0)}) sai do financeiro. Não dá para desfazer.`, 'deldespok', id, 'Excluir despesa', true); },
   async deldespok(id) { close(); if (await q(db.from('despesas').delete().eq('id', id))) { toast('Despesa excluída'); await recarregar(); } },
@@ -2557,6 +2611,11 @@ Object.assign(F, {
       if (pago > 0 && !await q(db.from('curso_pagamentos').insert({ negocio_id: S.biz.id, curso_id: v.curso, aluno_id: novo, valor: pago, forma: v.forma, data: v.data, inscricao: true }))) { falha.form = null; toast('O aluno entrou no curso, mas a inscrição não foi gravada. Toque em Receber para tentar de novo.', { erro: true }); await recarregar(); mCurso(v.curso); return; }
     }
     toast(id ? 'Aluno salvo' : 'Aluno adicionado'); await recarregar(); mCurso(v.curso);
+  },
+  async eqpagar(v, id, f) {
+    const p = byId('equipe', id), x = acerto(p, v.ate), pago = r2(v.pago); if (!(pago > 0)) { falha('Informe o valor pago', '[name=pago]'); return; }
+    const itens = x.novos.map(n => ({ id: n.a.id, pct: +p.com || 0, ganho: n.v })), d = r2(x.total - pago);
+    if (await q(db.rpc('pagar_equipe', { p_id: f.dataset.pg, p_profissional: id, p_valor: pago, p_forma: v.forma, p_data: v.data, p_itens: itens }))) { close(); toast(`Pagamento de ${brl(pago)} anotado. ${d > 0 ? `Ficaram faltando ${brl(d)}.` : d < 0 ? `${brl(-d)} ficam para descontar no próximo.` : `A conta de ${p.nome} recomeçou.`}`); await recarregar(); }
   },
   async cureceber(v, id) {
     const a = S.cAlunos.find(x => x.id === id), pago = r2(v.pago); if (!(pago > 0)) { falha('Informe o valor recebido', '[name=pago]'); return; }
