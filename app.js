@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v55';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v56';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -1267,13 +1267,21 @@ function boxModelos() {
   <form data-form="modelos">${Object.entries(MODELOS).map(([k, [nome, quando]]) => `<label for="mod-${k}">${nome}</label><p class="mut" style="font-size:13px;margin:0 0 6px">${quando}</p><textarea id="mod-${k}" name="${k}" rows="5" style="width:100%;resize:vertical">${esc(modelo(k))}</textarea><p style="font-size:13px;margin:4px 0 8px"><button type="button" class="lnk sub" data-act="modpadrao" data-id="${k}">Voltar ao texto padrão</button></p>`).join('')}
   <div class="acts" style="margin-top:6px"><button class="btn p">Salvar mensagens</button></div></form></div>`;
 }
+// O celular guarda o ícone do dia da instalação e não troca sozinho (caso visto num iPhone em 31/12/2026)
+function mIcone() {
+  const iph = /iPhone|iPad/.test(navigator.userAgent), and = /Android/.test(navigator.userAgent), site = esc(location.host);
+  const passos = (tit, l) => `${iph || and ? '' : `<h3 style="margin-top:16px">${tit}</h3>`}<ol class="ic-p">${l.map(x => `<li>${x}</li>`).join('')}</ol>`;
+  const I = passos('iPhone', ['Segure o ícone antigo do app na tela inicial e toque em <b>Remover App</b>.', `Abra o <b>Safari</b>, entre em <b>${site}</b> com seu e-mail e senha e espere a sua logo aparecer no alto da tela.`, 'Toque em <b>•••</b> ou no menu da página, depois em <b>Compartilhar</b>.', 'Toque em <b>Adicionar à Tela de Início</b> (pode estar em <b>Ver Mais</b>) e em <b>Adicionar</b>.']);
+  const D = passos('Android', ['Segure o ícone antigo do app na tela inicial e toque em <b>Desinstalar</b> ou <b>Remover</b>.', `Abra o <b>Chrome</b>, entre em <b>${site}</b> com seu e-mail e senha e espere a sua logo aparecer no alto da tela.`, 'Toque nos <b>três pontinhos</b> e em <b>Instalar e criar atalho</b> ou <b>Adicionar à tela inicial</b>.', 'Toque em <b>Instalar</b>.']);
+  modal(`<h2>Logo no ícone do celular</h2><p style="margin-top:-6px">A logo já aparece dentro do app. O ícone que já estava na tela inicial não muda sozinho: é preciso instalar de novo. Seus dados não se perdem.</p>${iph ? I : and ? D : I + D}<div class="acts"><button type="button" class="btn p" data-act="close">Entendi</button></div>`);
+}
 const boxExcluir = () => `<div class="box" id="aj-excluir"><h3 tabindex="-1">Excluir conta</h3><p class="mut" style="margin-top:0">${dono() ? 'Apaga para sempre o seu login, o negócio e todos os dados dele.' : 'Apaga para sempre o seu login. Os atendimentos que você fez continuam com o negócio.'}</p><div class="acts"><button class="btn perigo" data-act="excluirconta">Excluir conta</button></div></div>`;
 function vAjustes() {
   const b = S.biz;
   if (!gestor()) return head('Minha conta') + `<div class="box"><h3>Equipe</h3><p style="margin-top:0">Você faz parte da equipe de <b>${esc(b.nome)}</b> como ${PAPEL[S.papel].toLowerCase()}. Você marca horários na sua agenda, registra o que foi concluído e cuida das comandas dos seus atendimentos: valores, itens, descontos e pagamentos. O administrador vê o que você mudou. O restante fica com ele.</p></div><div class="box"><h3>Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts">${S.lista.length > 1 ? '<button class="btn" data-act="trocarneg">Trocar de negócio</button>' : ''}<button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxVersao() + boxExcluir();
   const atalhos = [['aj-dados', 'Negócio'], ['aj-sinal', 'Sinal'], ['aj-fid', 'Fidelidade'], ['aj-msg', 'Mensagens'], ...(S.auto ? [['aj-auto', 'Automático']] : []), ['aj-link', 'Link'], ['aj-plano', 'Plano'], ['aj-conta', 'Conta']];
   return head('Ajustes') + `<nav class="atalhos" aria-label="Seções de Ajustes">${atalhos.map(([id, t]) => `<button type="button" class="btn s" data-act="irpara" data-id="${id}">${t}</button>`).join('')}</nav><div class="box" id="aj-dados"><h3 tabindex="-1">Dados do negócio</h3>
-  <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button>' : ''}</div></div></div>
+  <div class="logo-up" style="margin-bottom:6px"><span class="logo-prev">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo atual">` : `<span class="mono" aria-hidden="true">${esc(b.nome.charAt(0).toUpperCase())}</span>`}</span><div><b>Logo</b><p class="mut" style="font-size:13px;margin:2px 0 8px">Aparece no app, na página de agendamento e no cartão fidelidade, e vira o ícone quando o app é instalado no celular.</p><div class="acts"><label class="btn s ${b.logo ? '' : 'p'}" for="b-logo">${b.logo ? 'Trocar logo' : 'Colocar logo'}<input id="b-logo" class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${b.logo ? '<button class="btn s" data-act="semlogo">Remover</button><button type="button" class="btn s" data-act="icone">Mudar o ícone do celular</button>' : ''}</div></div></div>
   <form data-form="biz"><div class="grid2"><div><label for="b-nome">Nome</label><input id="b-nome" name="nome" required value="${esc(b.nome)}"></div><div><label for="b-tipo">Ramo</label><select id="b-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${s.nome}</option>`).join('')}</select></div><div><label for="b-whats">WhatsApp</label><input id="b-whats" name="whats" inputmode="tel" value="${esc(b.whats)}"></div><div class="grid2"><div><label for="b-abre">Abre</label><input id="b-abre" type="time" name="abre" value="${b.abre}"></div><div><label for="b-fecha">Fecha</label><input id="b-fecha" type="time" name="fecha" value="${b.fecha}"></div></div></div>
   <label for="b-agpor">Na página de agendamento, o cliente escolhe primeiro</label><select id="b-agpor" name="agpor"><option value="servico" ${b.agendarPor !== 'profissional' ? 'selected' : ''}>O serviço (depois com quem)</option><option value="profissional" ${b.agendarPor === 'profissional' ? 'selected' : ''}>O profissional (depois os serviços e preços dele)</option></select>
   <label>Dias de atendimento</label><div class="acts">${DOW.map((d, i) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0 10px 0 0"><input type="checkbox" name="dia${i}" ${b.dias.includes(i) ? 'checked' : ''} style="width:20px;min-height:20px">${d}</label>`).join('')}</div>
@@ -2042,6 +2050,7 @@ const A = {
   async desconf(id) { const a = byId('ags', id); a.conf = null; render(); await q(db.from('agendamentos').update({ confirmado_em: null }).eq('id', id)); },
   lembdia(d) { ui.lembDia = d; render(); },
   acesso: id => mAcesso(id),
+  icone: () => mIcone(),
   eqaba(x) { ui.eqAba = x; render(); $(`[data-act=eqaba][data-id=${x}]`)?.focus(); },
   eqpagar: id => mPagar(id), eqver: id => mPagto(id), eqmais() { ui.eqMais = true; render(); },
   eqdel(id) { const x = S.eqPags.find(y => y.id === id); confirmar('Excluir pagamento?', `Os ${brl(x.valor)} de ${esc(nomePro(x.pro))} voltam para "Falta pagar".`, 'eqdelok', id, 'Excluir pagamento', true); },
@@ -2662,7 +2671,7 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'b-logo' && t.files[0]) {
     const lb = t.closest('label'); lb.classList.add('ocupado'); lb.firstChild.textContent = 'Enviando…';
-    enviarLogo(S.biz.id, t.files[0], S.biz.logo).then(u => { S.biz.logo = u; aplicarMarca(S.biz.nome, u, '#painel'); toast('Logo salva'); render(); })
+    enviarLogo(S.biz.id, t.files[0], S.biz.logo).then(u => { S.biz.logo = u; aplicarMarca(S.biz.nome, u, '#painel'); toast('Logo salva'); render(); if (matchMedia('(pointer:coarse)').matches) mIcone(); })
       .catch(e => { falha(erroMsg(e)); render(); });
   }
   else if (t.id === 'm-srv' || t.id === 'm-data') fillMeuAg();
