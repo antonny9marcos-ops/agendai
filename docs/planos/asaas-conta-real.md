@@ -1,0 +1,23 @@
+# Conta de verdade do Asaas: passo a passo
+
+**Titular (decidido em 30/12/2026):** o próprio usuário, com o CPF dele. Não é a Marliene.
+Senha, CPF, documentos, chaves e códigos: só ele digita, direto nos sites. Nunca no chat nem no código.
+Nada disto liga a cobrança: ela só começa com `migracao_assinatura_ligar.sql`, com um ok próprio dele.
+
+## Ele faz
+1. **Criar a conta** em https://www.asaas.com/onboarding/createAccount (sem "sandbox" no endereço), como pessoa física. O Asaas pede CPF, nascimento, endereço, telefone, foto do documento e selfie. A análise leva até 2 dias úteis.
+2. **Depois de aprovada:** pôr `https://agendai.wiki.br` em Minha Conta > Informações > Site e criar uma chave Pix na Área Pix (cedo: no ambiente de testes ela demorou a valer).
+3. **Chave de API** (Integrações > Chaves de API) e **aviso de pagamento** (Integrações > Webhooks), com os mesmos campos e eventos de `asaas-testes.md`.
+4. **Trocar no Supabase, nos Secrets:** `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e criar `ASAAS_AMBIENTE` = `producao`. Trocar os três juntos: daí em diante o ambiente de testes deixa de funcionar.
+
+## Claude faz depois
+1. Conferir na conta as taxas do contrato dele.
+2. Com `negocio_teste` = `marcos` (e `cortesia = false` só nele): um Pix e um cartão de verdade, pagos por ele. Os preços do banco ainda são R$ 39,90 e R$ 89,90: combinar antes o valor do teste.
+3. Juntar o ramo `assinatura-textos` (em 30/12/2026 juntava com a versão 51 sem conflito), nova versão, backup.
+4. Conferir `cortesia = true` na Marli. Só então, com o ok dele, `migracao_assinatura_ligar.sql` e publicar.
+
+## A decidir com ele antes de ligar
+- A página de pagamento do Asaas mostrou, no ambiente de testes, nome completo, CPF e e-mail do titular a quem paga. Não achamos na documentação pública um jeito de esconder: perguntar ao suporte do Asaas ou ver na conta aprovada.
+- `termos.html` ainda não diz quem é o responsável. Conferir a regra de identificação do fornecedor em venda pela internet (Decreto 7.962/2013) antes de cobrar.
+
+Fontes (30/12/2026): asaas.com/conta-digital, asaas.com/cobranca-cartao (cartão: dinheiro em 32 dias corridos), asaas.com/pix-asaas, docs.asaas.com/docs/chaves-de-api. A Central de Ajuda não abriu para leitura.
