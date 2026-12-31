@@ -29,3 +29,7 @@ Com o ok dele: preços do banco trocados para R$ 19,99 e R$ 39,99 (ficam; o site
 Ao terminar: cancelar a assinatura do teste, `cortesia = true` no `marcos` e `negocio_teste = null`.
 
 **1ª tentativa (31/12/2026, 0h07): recusada, nada cobrado.** A chave é aceita, mas foi criada com **Recebimentos = Nenhuma** (erro 403 `insufficient_permission`, `CUSTOMER:WRITE`). Permissões certas da chave (Chaves de API > três pontinhos > Editar): Recebimentos = Escrita; Extratos, Configurações da conta, Integrações e Saques = Nenhuma. Os pagamentos simulados do ambiente de testes foram marcados como cancelados no `marcos`, porque empurravam o vencimento para fevereiro.
+
+**2ª tentativa (31/12/2026): Pix de verdade FUNCIONOU.** Permissões salvas; assinatura criada às 0h23, R$ 19,99 pago pelo usuário e recebido às 0h24, app liberado sozinho ("Pago até 12/02"). Cancelada pelo app às 0h25, sem erro. O `marcos` continua aberto para o teste do cartão (`negocio_teste`); antes dele, limpar `pago_ate` do `marcos`, senão a 1ª cobrança do cartão fica para 12/02.
+
+Falta antes de ligar: cartão de verdade; decidir sobre o CPF à mostra na página de pagamento; quem é o responsável em `termos.html`; publicar `assinatura-textos` junto com `migracao_assinatura_ligar.sql`, com o ok dele.
