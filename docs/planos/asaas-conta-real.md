@@ -4,7 +4,7 @@
 Senha, CPF, documentos, chaves e códigos: só ele digita, direto nos sites. Nunca no chat nem no código.
 Nada disto liga a cobrança: ela só começa com `migracao_assinatura_ligar.sql`, com um ok próprio dele.
 
-**Andamento (30/12/2026):** conta criada por ele. Falta enviar os documentos pelo celular (QR Code na tela inicial do Asaas) e esperar a aprovação.
+**Andamento (30/12/2026):** conta criada por ele e documentos enviados; o Asaas mostra "Em análise" (até 2 dias úteis). Quando aprovar, seguir do passo 2.
 
 ## Ele faz
 1. **Criar a conta** em https://www.asaas.com/onboarding/createAccount (sem "sandbox" no endereço), como pessoa física. O Asaas pede CPF, nascimento, endereço, telefone, foto do documento e selfie. A análise leva até 2 dias úteis.
