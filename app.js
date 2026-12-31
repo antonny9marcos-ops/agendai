@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v52';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v53';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -68,8 +68,35 @@ let PLANOS = [   // só os planos pagos: não existe plano grátis, só os 14 di
 
 /* ================= estado ================= */
 const configured = /^https:\/\/.+/.test(SUPABASE_URL);
-const db = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+const db = configured ? createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: comSessao } }) : null;
 let user = null;      // usuário logado
+let sessao = null;    // a última sessão recebida, para religar se o navegador apagar a guardada
+/* O navegador pode apagar a sessão guardada com o app aberto (visto num iPhone em 31/12/2026). Sem isto, os pedidos
+   saíam sem login: gravar dava "Você não tem permissão para isso" e ler voltava vazio, como se a pessoa não tivesse negócio.
+   Aqui o app religa a sessão sozinho; se ela acabou mesmo, volta para a tela Entrar. */
+const SEM_SESSAO = 'Sua entrada neste aparelho terminou. Entre de novo com seu e-mail e senha.';
+async function comSessao(url, op = {}) {
+  if (user && /\/(rest|storage)\/v1\/|\/functions\/v1\/assinatura/.test(String(url))) {
+    const h = new Headers(op.headers), a = h.get('authorization');
+    if (!a || a === 'Bearer ' + SUPABASE_KEY) {
+      const t = await (comSessao.vai ||= religaSessao().finally(() => { comSessao.vai = null; }));
+      if (!t) return new Response(JSON.stringify({ code: 'sem_sessao', message: SEM_SESSAO }), { status: 401, headers: { 'content-type': 'application/json' } });
+      h.set('authorization', 'Bearer ' + t); op = { ...op, headers: h };
+    }
+  }
+  return fetch(url, op);
+}
+// devolve a chave da sessão religada, ou vazio se ela acabou; sem internet dá erro de conexão e não tira ninguém da conta
+async function religaSessao() {
+  if (sessao) {
+    const { data, error } = await db.auth.setSession({ access_token: sessao.access_token, refresh_token: sessao.refresh_token });
+    if (data?.session) return data.session.access_token;
+    if (error && ![400, 401, 403, 404].includes(error.status)) throw new TypeError('Failed to fetch');
+  }
+  sessao = null; ui.sessaoFim = true;
+  await db.auth.signOut({ scope: 'local' });   // avisa o app, que mostra a tela Entrar
+  return '';
+}
 let S = null;         // dados do negócio carregados
 let semNegocio = false;
 let carregando = true;
@@ -291,7 +318,8 @@ async function carregarPlanos() {
 }
 async function carregarNegocio() {
   // aceita convites pendentes para o e-mail desta conta
-  const { data: aceitos } = await db.rpc('aceitar_convites');
+  const { data: aceitos, error: semAcesso } = await db.rpc('aceitar_convites');
+  if (semAcesso?.code === 'sem_sessao') throw semAcesso;
   const { data, error } = await db.from('membros').select('papel, negocios(*)').eq('user_id', user.id);
   if (error) throw error;
   let acessos = data.filter(m => m.negocios);
@@ -366,7 +394,7 @@ async function carregarTudo() {
   S.ags = ag.map(a => ({ id: a.id, cli: a.cliente_id, srv: a.servico_id, pro: a.profissional_id, ...local(a.inicio), dur: Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000) || null, status: a.status, pago: a.pago, valor: +a.valor, multa: +a.multa, multaPaga: a.multa_paga, origem: a.origem, itens: a.itens || [], desc: +a.desconto || 0, gorj: +a.gorjeta || 0, pags: a.pagamentos || [], pagoEm: a.pago_em || null, sinal: +a.sinal || 0, sinAte: a.sinal_ate || null, sinAv: a.sinal_avisado_em || null, sinEm: a.sinal_em || null, sinForma: a.sinal_forma || 'pix', sinDev: a.sinal_devolvido_em || null, sinPor: a.sinal_mudou_por || '', horaPor: a.horario_mudou_por || '', marcPor: a.marcado_por || '', log: a.comanda_log || [], lemb: a.lembrete_em, conf: a.confirmado_em, env: S.envios.find(e => e.agendamento_id === a.id && +new Date(e.inicio) === +new Date(a.inicio)) || null }));
   S.despesas = dp.map(d => ({ id: d.id, desc: d.descricao, valor: +d.valor, data: d.data, tipo: d.tipo }));
 }
-async function recarregar() { try { await carregarTudo(); } catch (e) { falha(erroMsg(e)); } render(); }
+async function recarregar() { let ok = true; try { await carregarTudo(); } catch (e) { ok = false; if (e.code !== 'sem_sessao') falha(erroMsg(e)); } render(); return ok; }
 
 /* ================= regras da agenda ================= */
 const durDe = a => a.dur || byId('servicos', a.srv)?.dur || 30;
@@ -556,9 +584,10 @@ function renderAuth(r) {
   if (conviteToken && !conviteEmail && !CV.fora) { renderConvite(c); return; }
   const cad = r === 'cadastro';
   c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>${cad ? 'Criar sua conta' : 'Entrar'}</h2><p class="mut a-sub">${cad ? '14 dias grátis. Você não precisa de cartão.' : 'Use o e-mail e a senha da sua conta.'}</p>
-  ${!cad && ui.linkErro ? `<div class="banner" style="margin-bottom:6px" role="status"><span>Esse link do e-mail já foi usado ou venceu. Se pediu a troca de senha mais de uma vez, só o e-mail mais novo funciona. Faz parte da equipe de um negócio? Peça a quem administra um novo acesso pelo app.</span></div>` : ''}
+  ${!cad && ui.sessaoFim ? `<div class="banner" style="margin-bottom:6px" role="status"><span>${SEM_SESSAO}</span></div>` : ''}
+  ${!cad && ui.linkErro ? `<div class="banner" style="margin-bottom:6px" role="status"><span>Esse link do e-mail já foi usado ou venceu. Se era para confirmar a conta, tente entrar com seu e-mail e senha: ela já pode estar pronta. Se era para trocar a senha, só o e-mail mais novo funciona. Faz parte da equipe de um negócio? Peça a quem administra um novo acesso pelo app.</span></div>` : ''}
   ${conviteEmail ? `<div class="banner" style="margin-bottom:6px"><span>Você foi convidado para uma equipe. ${cad ? 'Crie sua conta' : 'Entre'} com o e-mail <b>${esc(conviteEmail)}</b>${cad ? ' (se já tem conta, use <a href="#entrar">Entrar</a>)' : ''}.</span></div>` : ''}
-  <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail)}">
+  <form data-form="auth" data-modo="${cad ? 'cadastro' : 'entrar'}"><label for="u-email">E-mail</label><input id="u-email" name="email" type="email" required autocomplete="email" value="${esc(conviteEmail || (!cad && ui.emailAnt) || '')}">
   <label for="u-senha">Senha</label><input id="u-senha" name="senha" type="password" required minlength="${cad ? SENHA_MIN : 6}" autocomplete="${cad ? 'new-password' : 'current-password'}">${cad ? `<p class="mut" style="font-size:13px;margin:4px 0 0">Pelo menos ${SENHA_MIN} caracteres.</p>` : ''}
   ${cad ? '<p class="mut" style="font-size:13px;margin:12px 0 0">Ao criar a conta, você concorda com os <a href="termos.html" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>' : ''}
   <div class="acts" style="margin-top:16px"><button class="btn p" style="width:100%">${cad ? 'Criar conta' : 'Entrar'}</button></div></form>
@@ -1901,7 +1930,7 @@ const A = {
   reabrir: id => upAg(id, { status: 'marcado', pago: false, multa: 0, multa_paga: false, pagamentos: [], gorjeta: 0, pago_em: null, ...(byId('ags', id)?.sinDev ? { sinal_devolvido_em: null } : {}) }),
   dia(n) { ui.dia = addD(ui.dia, ui.modo === 'sem' ? +n * 7 : +n); render(); }, hoje() { ui.dia = today(); render(); },
   modo(m) { ui.modo = m; render(); }, verdia(d) { ui.dia = d; ui.modo = 'dia'; render(); },
-  atualizar: async () => { veVersao(true); await recarregar(); toast('Agenda atualizada'); },
+  atualizar: async () => { veVersao(true); if (await recarregar()) toast('Agenda atualizada'); },
   attapp: () => atualizarApp(), novadepois() { ui.novaDepois = ui.nova; $('#nova').hidden = true; },
   cli: id => mCli(id), srv: id => mSrv(id),
   // abre a mensagem para editar antes de enviar
@@ -1959,7 +1988,7 @@ const A = {
   async remacessook(id) { close(); if (await q(db.rpc('remover_acesso', { p_profissional: id }))) { toast('Acesso removido'); await recarregar(); } },
   trocarneg() { modal(`<h2>Trocar de negócio</h2>${S.lista.map(x => `<div class="row"><div class="g"><b>${esc(x.nome)}</b><small>${PAPEL[x.papel]}</small></div>${x.id === S.biz.id ? '<span class="chip concluido">Aberto</span>' : `<button class="btn s p" data-act="abrirneg" data-id="${x.id}">Abrir</button>`}</div>`).join('')}<div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Fechar</button></div>`); },
   async abrirneg(id) { close(); lsSet(LS_NEG, id); carregando = true; render(); try { await carregarNegocio(); } catch (e) { falha(erroMsg(e)); } carregando = false; go('painel'); },
-  async verconvite() { carregando = true; render(); try { await carregarNegocio(); } catch (e) { falha(erroMsg(e)); } carregando = false; if (semNegocio) toast('Nenhum convite para ' + user.email + ' ainda'); go('painel'); },
+  async verconvite() { carregando = true; render(); try { await carregarNegocio(); } catch (e) { carregando = false; render(); if (e.code !== 'sem_sessao') falha(erroMsg(e)); return; } carregando = false; if (semNegocio) toast('Nenhum convite para ' + user.email + ' ainda'); go('painel'); },
   pro(id) { if (!id && S.equipe.length >= (S.ass?.limite || plano().pros)) { modal(`<h2>Limite do plano</h2><p>O plano ${plano().nome} permite até ${S.ass?.limite || plano().pros} pessoas na equipe. Mude de plano para adicionar mais pessoas.</p><div class="acts"><button class="btn" data-act="close">Agora não</button><a class="btn p" href="#ajustes">Ver planos</a></div>`); return; } mPro(id); },
   delcli() { const id = $('#mbox form').dataset.id; confirmar('Excluir cadastro?', 'O cadastro e todo o histórico de agendamentos dele serão apagados. Não dá para desfazer.', 'delcliok', id, 'Excluir cadastro', true); },
   async delcliok(id) { close(); if (await q(db.from('clientes').delete().eq('id', id))) await recarregar(); },
@@ -2055,10 +2084,11 @@ const F = {
     const msg = $('#authmsg'); msg.className = 'msg'; msg.textContent = 'Aguarde…';
     if (f.dataset.modo === 'cadastro') {
       const { data, error } = await db.auth.signUp({ email: v.email, password: v.senha, options: { emailRedirectTo: location.origin + location.pathname } });
-      if (error) { msg.className = 'msg err'; msg.textContent = erroMsg(error); return; }
+      const semEmail = error && ['over_email_send_rate_limit', 'email_address_not_authorized'].includes(error.code) && !/only request this after/i.test(error.message);
+      if (error) { msg.className = 'msg err'; msg.textContent = semEmail ? 'Não conseguimos enviar o e-mail de confirmação agora, porque muitas contas foram criadas na última hora. Sua conta ainda não foi criada. Tente de novo em uma hora.' : erroMsg(error); return; }
       // e-mail já confirmado antes: o Supabase responde "ok" sem criar nada e sem mandar e-mail
       if (!data.session && data.user?.identities?.length === 0) { msg.className = 'msg err'; msg.textContent = 'Este e-mail já tem conta. Use "Entrar".'; return; }
-      if (!data.session) { ui.confirmar = v.email; render(); $('#authc h2')?.focus(); }
+      if (!data.session) { ui.confirmar = ui.emailAnt = v.email; render(); $('#authc h2')?.focus(); }
     } else {
       const { error } = await db.auth.signInWithPassword({ email: v.email, password: v.senha });
       if (error && /Email not confirmed/i.test(error.message)) { ui.confirmar = v.email; render(); $('#authc h2')?.focus(); return; }
@@ -2090,20 +2120,31 @@ const F = {
     const { error } = await db.auth.signInWithPassword({ email: j.email, password: v.s1 });
     if (error) { go('entrar'); toast('Senha nova salva. Entre com ela.'); } else toast('Senha nova salva');
   },
+  // Tudo é gravado com números (id) escolhidos antes: se a internet cair no meio, tentar de novo continua
+  // de onde parou, sem criar dois negócios nem deixar o negócio sem serviços ou sem profissional.
   async onb(v) {
-    const id = uuid(), base = slugify(v.nome);
-    let slug = base.length < 3 ? base + '-ag' : base, ok = false;
-    for (let i = 0; i < 4 && !ok; i++) {
-      const { error } = await db.from('negocios').insert({ id, nome: v.nome.trim(), tipo: v.tipo, whatsapp: digits(v.whats), slug });
-      if (!error) ok = true;
-      else if (error.code === '23505') slug = `${base}-${Math.random().toString(36).slice(2, 6)}`;
-      else { falha(erroMsg(error)); return; }
+    const nome = v.nome.trim(), pro = v.pro.trim();
+    if (!nome) { falha('Escreva o nome do negócio', '[name=nome]'); return; }
+    if (!pro) { falha('Escreva seu nome', '[name=pro]'); return; }
+    if (ui.onb?.uid !== user.id) ui.onb = { uid: user.id, neg: uuid(), pro: uuid(), srv: SEG[v.tipo].srv.map(([nome, dur, preco]) => ({ id: uuid(), nome, duracao_min: dur, preco })), tipo: v.tipo };
+    const o = ui.onb, id = o.neg, base = slugify(nome), curto = base.length < 3 ? base + '-ag' : base;
+    if (o.tipo !== v.tipo && !o.feito) { o.tipo = v.tipo; o.srv = SEG[v.tipo].srv.map(([nome, dur, preco]) => ({ id: uuid(), nome, duracao_min: dur, preco })); }
+    const jaTem = (e, tab) => e?.code === '23505' && String(e.message).includes(tab + '_pkey');   // gravou da outra vez, só a resposta não chegou
+    if (!o.feito) {
+      let slug = curto;
+      for (let i = 0; i < 6 && !o.feito; i++) {
+        const { error } = await db.from('negocios').insert({ id, nome, tipo: v.tipo, whatsapp: digits(v.whats), slug });
+        if (!error || jaTem(error, 'negocios')) o.feito = true;
+        else if (error.code === '23505') slug = `${curto}-${Math.random().toString(36).slice(2, 6)}`;
+        else { falha(erroMsg(error)); return; }
+      }
+      if (!o.feito) { falha('Não foi possível criar o link. Tente outro nome.', '[name=nome]'); return; }
     }
-    if (!ok) { falha('Não foi possível criar o link. Tente outro nome.', '[name=nome]'); return; }
-    const g = SEG[v.tipo];
-    await q(db.from('servicos').insert(g.srv.map(([nome, dur, preco]) => ({ negocio_id: id, nome, duracao_min: dur, preco }))));
-    await q(db.from('profissionais').insert({ negocio_id: id, nome: v.pro.trim(), comissao: 0, user_id: user.id }));
-    lsSet(LS_NEG, id);
+    for (const [tab, dados] of [['servicos', o.srv.map(s => ({ ...s, negocio_id: id }))], ['profissionais', { id: o.pro, negocio_id: id, nome: pro, comissao: 0, user_id: user.id }]]) {
+      const { error } = await db.from(tab).insert(dados);
+      if (error && !jaTem(error, tab)) { falha(erroMsg(error)); return; }
+    }
+    lsSet(LS_NEG, id); ui.onb = null;
     if (v.logo?.size) { try { await enviarLogo(id, v.logo); } catch (e) { toast('Negócio criado, mas a logo não subiu: ' + erroMsg(e) + '. Tente de novo em Ajustes.', { erro: true }); } }
     await carregarNegocio(); go('painel'); toast('Negócio criado. Bem-vindo!');
   },
@@ -2575,7 +2616,7 @@ addEventListener('hashchange', () => { close(); render(); });
 /* ================= início ================= */
 async function aoMudarSessao(session) {
   user = session?.user || null;
-  if (user) { ui.confirmar = ''; ui.linkErro = ''; }
+  if (user) { ui.confirmar = ''; ui.linkErro = ''; ui.sessaoFim = false; } else if (ui.sessaoFim) { close(); history.replaceState(null, '', location.pathname + location.search + '#entrar'); }
   carregando = true; render();
   try { if (user) await carregarNegocio(); else { S = null; semNegocio = false; } }
   catch (e) { falha(erroMsg(e)); console.error(e); }
@@ -2597,7 +2638,7 @@ async function iniciar() {
   render();
   let ultimo = null;
   db.auth.onAuthStateChange((ev, session) => {
-    const uid = session?.user?.id || null;
+    const uid = session?.user?.id || null; sessao = session;
     // link de "Esqueci a senha": a pessoa entra e precisa criar a senha nova antes de usar o app
     // (a pendência fica guardada: fechar a tela e voltar não deixa entrar sem criar a senha)
     if (ev === 'PASSWORD_RECOVERY') lsSet(LS_SENHA, uid);
