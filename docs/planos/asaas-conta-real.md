@@ -23,3 +23,7 @@ Nada disto liga a cobrança: ela só começa com `migracao_assinatura_ligar.sql`
 - `termos.html` ainda não diz quem é o responsável. Conferir a regra de identificação do fornecedor em venda pela internet (Decreto 7.962/2013) antes de cobrar.
 
 Fontes (30/12/2026): asaas.com/conta-digital, asaas.com/cobranca-cartao (cartão: dinheiro em 32 dias corridos), asaas.com/pix-asaas, docs.asaas.com/docs/chaves-de-api. A Central de Ajuda não abriu para leitura.
+
+## TESTE ABERTO em 31/12/2026 (desfazer ao terminar)
+Com o ok dele: preços do banco trocados para R$ 19,99 e R$ 39,99 (ficam; o site já mostra), `marcos` com `cortesia = false` e `assinatura_config.negocio_teste` = `marcos`. `ligada` continua falsa.
+Ao terminar: cancelar a assinatura do teste, `cortesia = true` no `marcos` e `negocio_teste = null`.
