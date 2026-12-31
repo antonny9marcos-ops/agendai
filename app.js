@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v56';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v57';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -981,7 +981,7 @@ function bloqCard(x) {
   const inf = [b.motivo, !b.pro && S.equipe.length > 1 ? 'toda a equipe' : '', b.de !== b.ate ? bloqDia(b) : '', por].filter(Boolean).join(' · ');
   return `<div class="ag curso"><div class="h"><b>${b.ini ? bloqHora(b) : 'O dia todo'}</b><span class="chip">Fechado</span></div>${inf ? `<div class="mut" style="font-size:14px">${esc(inf)}</div>` : ''}${b.abre && b.ate >= today() ? `<div class="acts"><button class="btn s" data-act="abrirag" data-id="${b.id}">Abrir agenda</button></div>` : ''}</div>`;
 }
-const cursoCard = x => x.bloq ? bloqCard(x) : `<div class="ag curso"><div class="h"><b>${x.hora} às ${hm(tm(x.hora) + x.dur)}</b><span class="chip">Curso</span></div><div class="mut" style="font-size:14px">${esc(x.nome)} · agenda fechada</div>${x.curso ? `<div class="acts"><button class="btn s" data-act="curso" data-id="${x.curso}">Ver curso</button></div>` : ''}</div>`;
+const cursoCard = x => x.bloq ? bloqCard(x) : `<div class="ag curso"><div class="h"><b>${x.hora} às ${hm(tm(x.hora) + x.dur)}</b><span class="chip">Curso</span></div><div class="mut" style="font-size:14px">${esc(x.nome)} · agenda fechada</div>${x.curso ? `<div class="acts"><button class="btn s" data-act="curso" data-id="${x.curso}">Ver curso</button><button class="btn s" data-act="editacurso" data-id="${x.curso}">Editar</button></div>` : ''}</div>`;
 function agCard(a) {
   const c = byId('clientes', a.cli), avul = (a.itens || []).length - extrasDe(a).length;
   const mudaSin = (gestor() ? sinRec(a) && a.status === 'marcado' : a.sinEdita) ? `<button class="btn s" data-act="sinal" data-id="${a.id}">Mudar sinal</button>` : '', mudaHora = a.horaEdita ? `<button class="btn s" data-act="hora" data-id="${a.id}">Mudar horário</button>` : '';
@@ -2519,7 +2519,7 @@ const abasCurso = f => `<span class="seg2" role="group" aria-label="Cursos"><but
 
 function vCursos() {
   const fim = c => c.dias.at(-1)?.data || '', prox = c => c.dias.find(d => d.data >= today())?.data || '';
-  const linha = c => { const k = contaCurso(c); return `<div class="row"><div class="g"><button class="lnk" data-act="curso" data-id="${c.id}">${esc(c.nome)}</button><small>${quandoCurso(c)}</small><small>${[S.equipe.length > 1 && esc(byId('equipe', c.pro)?.nome || ''), esc(c.lugar), vagasCurso(c, k.al.length)].filter(Boolean).join(' · ')}</small>${k.falta ? `<small>Falta receber ${brl(k.falta)}</small>` : ''}</div>${!k.falta && k.al.length && !c.cancelado ? '<span class="chip concluido">Tudo pago</span>' : ''}</div>`; };
+  const linha = c => { const k = contaCurso(c); return `<div class="row"><div class="g"><button class="lnk" data-act="curso" data-id="${c.id}">${esc(c.nome)}</button><small>${quandoCurso(c)}</small><small>${[S.equipe.length > 1 && esc(byId('equipe', c.pro)?.nome || ''), esc(c.lugar), vagasCurso(c, k.al.length)].filter(Boolean).join(' · ')}</small>${k.falta ? `<small>Falta receber ${brl(k.falta)}</small>` : ''}</div>${!k.falta && k.al.length && !c.cancelado ? '<span class="chip concluido">Tudo pago</span>' : ''}<div class="acts cu-acts"><button type="button" class="btn s" data-act="curso" data-id="${c.id}" aria-label="Ver curso ${esc(c.nome)}: alunos e pagamentos">Ver curso</button><button type="button" class="btn s" data-act="editacurso" data-id="${c.id}" aria-label="Editar ${esc(c.nome)}: dias, horários e valor">Editar</button></div></div>`; };
   const bloco = (t, l) => l.length ? `<div class="box"><h3>${t}</h3>${l.map(linha).join('')}</div>` : '';
   const at = S.cursos.filter(c => !c.cancelado), pr = at.filter(c => fim(c) >= today()).sort((a, b) => prox(a).localeCompare(prox(b))), ja = at.filter(c => fim(c) < today()).sort((a, b) => fim(b).localeCompare(fim(a)));
   return head('Cursos', `<div class="ctl">${abasCurso(false)}<button class="btn p" data-act="novocurso">Novo curso</button></div>`) +
@@ -2544,11 +2544,12 @@ function mCurso(id) {
   const c = S.cursos.find(x => x.id === id); if (!c || !gestor()) return; const k = contaCurso(c), cheio = c.vagas && k.al.length >= c.vagas;
   modal(`<h2>${esc(c.nome)}</h2>${c.cancelado ? '<p><span class="chip falta">Cancelado</span></p>' : ''}
   <dl class="dl"><dt>Quando</dt><dd>${c.dias.map(d => `${dataCurta(d.data)}, ${horasDia(d)}`).join('<br>')}</dd>${c.lugar ? `<dt>Lugar</dt><dd>${esc(c.lugar)}</dd>` : ''}<dt>Quem ministra</dt><dd>${esc(byId('equipe', c.pro)?.nome || 'Profissional removido')}</dd><dt>Valor por aluno</dt><dd>${brl(c.valor)}</dd></dl>
+  <button type="button" class="btn s" data-act="editacurso" data-id="${id}" style="margin-top:14px">Editar dias, horários e valor</button>
   <h3 style="margin-top:20px">Alunos <span class="mut" style="font-weight:400">· ${vagasCurso(c, k.al.length)}</span></h3>
   ${k.al.map(a => { const f = faltaAluno(a), p = pagoAluno(a.id); return `<div class="row"><div class="g"><button class="lnk" data-act="aluno" data-id="${a.id}">${esc(a.nome)}</button><small>${f ? `${p ? `Pagou ${brl(p)}, falta` : 'Falta pagar'} ${brl(f)}` : a.valor ? `Pagou ${brl(p)}` : 'Sem cobrança'}</small>${inscAluno(a.id) ? `<small>Inscrição: ${brl(inscAluno(a.id).valor)}</small>` : ''}</div>${f && !c.cancelado ? `<button class="btn s" data-act="cureceber" data-id="${a.id}" aria-label="Receber de ${esc(a.nome)}">Receber</button>` : ''}</div>`; }).join('') || '<p class="mut" style="margin:0">Nenhum aluno ainda.</p>'}
-  ${c.cancelado ? '' : cheio ? '<p class="mut nota">Vagas preenchidas. Para colocar mais alguém, aumente as vagas em Editar curso.</p>' : `<button class="btn p" data-act="novoaluno" data-id="${id}" style="margin-top:12px">Adicionar aluno</button>`}
+  ${c.cancelado ? '' : cheio ? '<p class="mut nota">Vagas preenchidas. Para colocar mais alguém, aumente as vagas em Editar.</p>' : `<button class="btn p" data-act="novoaluno" data-id="${id}" style="margin-top:12px">Adicionar aluno</button>`}
   <h3 style="margin-top:20px">Dinheiro do curso</h3><dl class="dl"><dt>Recebido</dt><dd>${brl(k.rec)}</dd><dt>Falta receber</dt><dd>${brl(k.falta)}</dd><dt>Despesas</dt><dd>${brl(k.desp)}</dd><dt>Lucro até agora</dt><dd${k.lucro < 0 ? ' style="color:var(--red)"' : ''}>${brl(k.lucro)}</dd></dl>
-  <div class="acts">${c.cancelado ? `<button class="btn" data-act="reativacurso" data-id="${id}" style="margin-right:auto">Reativar curso</button>` : `<button class="btn perigo" data-act="cancelacurso" data-id="${id}" style="margin-right:auto">Cancelar curso</button>`}<button class="btn" data-act="cudesp" data-id="${id}">Nova despesa</button><button class="btn" data-act="editacurso" data-id="${id}">Editar curso</button><button class="btn" data-act="close">Fechar</button></div>`);
+  <div class="acts">${c.cancelado ? `<button class="btn" data-act="reativacurso" data-id="${id}" style="margin-right:auto">Reativar curso</button>` : `<button class="btn perigo" data-act="cancelacurso" data-id="${id}" style="margin-right:auto">Cancelar curso</button>`}<button class="btn" data-act="cudesp" data-id="${id}">Nova despesa</button><button class="btn" data-act="close">Fechar</button></div>`);
 }
 const linhaDia = d => `<div class="cu-dia"><label><span class="cu-n">Dia</span><input type="date" name="data" required value="${d.data}"></label><label>Começa<input type="time" name="ini" required value="${d.hora}"></label><label>Termina<input type="time" name="fim" required value="${hm(tm(d.hora) + d.dur)}"></label><button type="button" class="btn s" data-act="cumenos">Tirar</button></div>`;
 // numera os dias; com um dia só, não dá para tirar
