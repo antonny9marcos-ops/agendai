@@ -62,7 +62,7 @@ const FEATS = [
   ['Celular, tablet e computador', 'O mesmo app em qualquer tela, pronto para instalar na tela inicial.']
 ];
 let PLANOS = [   // só os planos pagos: não existe plano grátis, só os 14 dias de teste
-  { id: 'profissional', nome: 'Profissional', preco: 19.99, pros: 3 },
+  { id: 'profissional', nome: 'Básico', preco: 19.99, pros: 3 },
   { id: 'equipe', nome: 'Equipe', preco: 39.99, pros: 10 }
 ];
 
