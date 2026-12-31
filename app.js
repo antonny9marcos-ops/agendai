@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v53';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v54';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -76,20 +76,35 @@ let sessao = null;    // a última sessão recebida, para religar se o navegador
    Aqui o app religa a sessão sozinho; se ela acabou mesmo, volta para a tela Entrar. */
 const SEM_SESSAO = 'Sua entrada neste aparelho terminou. Entre de novo com seu e-mail e senha.';
 async function comSessao(url, op = {}) {
-  if (user && /\/(rest|storage)\/v1\/|\/functions\/v1\/assinatura/.test(String(url))) {
-    const h = new Headers(op.headers), a = h.get('authorization');
-    if (!a || a === 'Bearer ' + SUPABASE_KEY) {
-      const t = await (comSessao.vai ||= religaSessao().finally(() => { comSessao.vai = null; }));
-      if (!t) return new Response(JSON.stringify({ code: 'sem_sessao', message: SEM_SESSAO }), { status: 401, headers: { 'content-type': 'application/json' } });
-      h.set('authorization', 'Bearer ' + t); op = { ...op, headers: h };
-    }
+  const u = String(url);
+  if (u.includes('/auth/v1/token')) return validadeDaqui(await fetch(url, op));
+  if (!user || !/\/(rest|storage)\/v1\/|\/functions\/v1\/assinatura/.test(u)) return fetch(url, op);
+  const h = new Headers(op.headers), a = h.get('authorization');
+  const envia = t => { h.set('authorization', 'Bearer ' + t); return fetch(url, { ...op, headers: h }); };
+  const religa = renova => comSessao.vai ||= religaSessao(renova).finally(() => { comSessao.vai = null; });
+  const acabou = () => new Response(JSON.stringify({ code: 'sem_sessao', message: SEM_SESSAO }), { status: 401, headers: { 'content-type': 'application/json' } });
+  if (!a || a === 'Bearer ' + SUPABASE_KEY) {
+    const t = await religa();
+    return t ? envia(t) : acabou();
   }
-  return fetch(url, op);
+  const r = await fetch(url, op);
+  if (r.status !== 401) return r;
+  // o servidor diz que o login venceu, mas o aparelho achava que não (relógio mudado): renova e tenta mais uma vez
+  const t = sessao && a !== 'Bearer ' + sessao.access_token ? sessao.access_token : sessao && await religa(true);
+  return t ? envia(t) : acabou();
+}
+/* O servidor manda a hora em que o login vence. Num celular com o relógio adiantado, ele parecia sempre vencido e era
+   renovado a cada pedido. Sem essa hora, a biblioteca conta a validade a partir do relógio do próprio aparelho. */
+async function validadeDaqui(r) {
+  if (!r.ok) return r;
+  const d = await r.json(); delete d.expires_at;
+  return new Response(JSON.stringify(d), { status: r.status, headers: { 'content-type': 'application/json' } });
 }
 // devolve a chave da sessão religada, ou vazio se ela acabou; sem internet dá erro de conexão e não tira ninguém da conta
-async function religaSessao() {
+async function religaSessao(renova) {
   if (sessao) {
-    const { data, error } = await db.auth.setSession({ access_token: sessao.access_token, refresh_token: sessao.refresh_token });
+    const { access_token, refresh_token } = sessao;
+    const { data, error } = renova ? await db.auth.refreshSession({ refresh_token }) : await db.auth.setSession({ access_token, refresh_token });
     if (data?.session) return data.session.access_token;
     if (error && ![400, 401, 403, 404].includes(error.status)) throw new TypeError('Failed to fetch');
   }
@@ -2010,7 +2025,7 @@ const A = {
   plano(id) { const p = PLANOS.find(x => x.id === id); modal(`<h2>Plano ${p.nome}</h2><p>O pagamento da assinatura ainda está sendo integrado. Quando estiver pronto, este botão vai abrir o pagamento e o plano muda automaticamente depois da confirmação.</p><div class="acts"><button class="btn p" data-act="close">Entendi</button></div>`); },
   async copylinkpro(id) { const l = linkPro(id); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
   async copylink() { const l = linkPublico(); try { await navigator.clipboard.writeText(l); toast('Link copiado'); } catch (e) { toast(l); } },
-  async sair() { await db.auth.signOut(); },
+  async sair() { await db.auth.signOut({ scope: 'local' }); },   // só neste aparelho; trocar a senha é que desconecta os outros
   trocasenha() { modal(`<h2>Trocar senha</h2>${formSenha()}<div class="acts" style="margin-top:8px"><button class="btn" data-act="close">Cancelar</button></div>`); },
   assinar: id => mAssinar(id),
   verplano() { go('ajustes'); setTimeout(() => A.irpara('aj-plano'), 60); },
