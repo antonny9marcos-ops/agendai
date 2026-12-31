@@ -9,6 +9,12 @@ Este arquivo carrega o histórico do projeto, que começou em conversas no claud
 
 ## Onde paramos (29/12/2026)
 Quando o usuário chamar para voltar ao Agendaí, contar este resumo em linguagem simples e perguntar por onde seguir. Atualizar esta seção ao fim de cada etapa.
+- **RETOMAR POR AQUI (o usuário parou em 31/12/2026, por volta das 10h30: "salva para mais tarde continuarmos").** Cadastro funcionando: v53 no ar, e-mail próprio ligado e e-mails em português; clientes novas já criaram conta e negócio depois disso. Falta:
+  - Duas pessoas que receberam erro no cadastro em 31/12 ainda não tentaram de novo, e outra criou a conta e faltava confirmar o e-mail. Os nomes ficam fora daqui porque o repositório é público: ver no Supabase os `/signup` com 429 ou 500 desse dia no registro de Auth e comparar com `auth.users`.
+  - Uma cliente nova excluiu a própria conta pelo app minutos depois de criar e de trocar a logo; motivo desconhecido. Sugeri ao usuário perguntar a ela (sem resposta ainda). Se ela citar a logo, investigar `enviarLogo`.
+  - Ver chegar um e-mail "Confirme seu e-mail no Agendaí" de verdade: só o de trocar senha foi conferido na caixa de entrada.
+  - Na equipe da Marli, um convite de 27/12 nunca foi aceito: Equipe > "Reenviar convite".
+  - Depois: termos com o nome do responsável, teste do cartão de verdade e o botão Sair (`scope: 'local'`), nos itens abaixo.
 - **Criar conta sem erro (31/12/2026):** no ar na versão `agendai-v53`, sem mudança no banco; versão anterior no ramo `backup-antes-v53`. Pedido do usuário: o site já está em uso e o cadastro não pode dar erro. Testado no simulador; falta num iPhone de verdade.
   - "Você não tem permissão para isso" em "Crie seu negócio" (cliente nova num iPhone): o navegador apagou a sessão guardada com o app aberto (motivo não descoberto) e os pedidos saíam sem login. Agora todo pedido passa por `comSessao`: religa a sessão sozinho (`religaSessao`) ou, se ela acabou, mostra Entrar com o aviso `SEM_SESSAO`.
   - `F.onb` pode ser repetido: os ids são escolhidos antes (`ui.onb`), então internet caindo no meio não cria dois negócios nem deixa sem serviços ou profissional. Textos novos para link de e-mail já usado e para o limite de e-mails.
