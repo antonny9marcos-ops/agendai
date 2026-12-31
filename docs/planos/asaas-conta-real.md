@@ -4,7 +4,7 @@
 Senha, CPF, documentos, chaves e códigos: só ele digita, direto nos sites. Nunca no chat nem no código.
 Nada disto liga a cobrança: ela só começa com `migracao_assinatura_ligar.sql`, com um ok próprio dele.
 
-**Andamento (30/12/2026):** conta criada por ele e documentos enviados; o Asaas mostra "Em análise" (até 2 dias úteis). Quando aprovar, seguir do passo 2.
+**Andamento (30/12/2026):** conta criada, documentos enviados e **conta APROVADA** no mesmo dia. Agora: passo 2 (site e chave Pix). Taxas vistas na conta dele: Pix R$ 1,99 (R$ 0,99 até 30/03/2027); cartão à vista 2,99% + R$ 0,49 (1,99% + R$ 0,49 até 30/03/2027). Na prévia da fatura (Minha conta > Personalização) aparecem nome, CPF, e-mail, telefone em parte e cidade; não achamos opção de esconder. Não abrir essa página nem Informações pelas ferramentas: mostram dados dele.
 
 ## Ele faz
 1. **Criar a conta** em https://www.asaas.com/onboarding/createAccount (sem "sandbox" no endereço), como pessoa física. O Asaas pede CPF, nascimento, endereço, telefone, foto do documento e selfie. A análise leva até 2 dias úteis.
