@@ -27,3 +27,5 @@ Fontes (30/12/2026): asaas.com/conta-digital, asaas.com/cobranca-cartao (cartão
 ## TESTE ABERTO em 31/12/2026 (desfazer ao terminar)
 Com o ok dele: preços do banco trocados para R$ 19,99 e R$ 39,99 (ficam; o site já mostra), `marcos` com `cortesia = false` e `assinatura_config.negocio_teste` = `marcos`. `ligada` continua falsa.
 Ao terminar: cancelar a assinatura do teste, `cortesia = true` no `marcos` e `negocio_teste = null`.
+
+**1ª tentativa (31/12/2026, 0h07): recusada, nada cobrado.** A chave é aceita, mas foi criada com **Recebimentos = Nenhuma** (erro 403 `insufficient_permission`, `CUSTOMER:WRITE`). Permissões certas da chave (Chaves de API > três pontinhos > Editar): Recebimentos = Escrita; Extratos, Configurações da conta, Integrações e Saques = Nenhuma. Os pagamentos simulados do ambiente de testes foram marcados como cancelados no `marcos`, porque empurravam o vencimento para fevereiro.
