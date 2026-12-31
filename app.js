@@ -1,7 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const VERSAO = 'agendai-v51';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
+const VERSAO = 'agendai-v52';   // sempre igual ao CACHE do sw.js: é assim que o app descobre que saiu versão nova
 
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
@@ -61,10 +61,9 @@ const FEATS = [
   ['Equipe e comissões', 'Cadastre profissionais e veja a comissão de cada um calculada no mês.'],
   ['Celular, tablet e computador', 'O mesmo app em qualquer tela, pronto para instalar na tela inicial.']
 ];
-let PLANOS = [
-  { id: 'essencial', nome: 'Essencial', preco: 0, pros: 1, itens: ['1 profissional', 'Agenda e link de agendamento', 'Até 50 agendamentos por mês', 'Cadastro de clientes'] },
-  { id: 'profissional', nome: 'Profissional', preco: 39.9, pros: 3, itens: ['Até 3 profissionais', 'Agendamentos ilimitados', 'Lembretes pelo WhatsApp', 'Financeiro e metas', 'Fichas de atendimento'] },
-  { id: 'equipe', nome: 'Equipe', preco: 89.9, pros: 10, itens: ['Até 10 profissionais', 'Tudo do Profissional', 'Comissões da equipe', 'Página com sua marca'] }
+let PLANOS = [   // só os planos pagos: não existe plano grátis, só os 14 dias de teste
+  { id: 'profissional', nome: 'Profissional', preco: 19.99, pros: 3 },
+  { id: 'equipe', nome: 'Equipe', preco: 39.99, pros: 10 }
 ];
 
 /* ================= estado ================= */
@@ -302,7 +301,7 @@ async function carregarNegocio() {
   semNegocio = false;
   const salvo = lsGet(LS_NEG), m = lista.find(x => x.negocios.id === salvo) || lista[0], n = m.negocios;
   S = {
-    biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento,
+    biz: { id: n.id, nome: n.nome, tipo: n.tipo, whats: n.whatsapp || '', plano: n.plano_id, status: n.status_assinatura, cortesia: !!n.cortesia, teste: n.teste_ate, abre: n.abre.slice(0, 5), fecha: n.fecha.slice(0, 5), slug: n.slug, fuso: n.fuso, intervalo: n.intervalo_min, dias: n.dias_atendimento,
       fid: { ativa: !!n.fidelidade_ativa, meta: n.fidelidade_meta || 10, premio: n.fidelidade_premio || '', srvs: n.fidelidade_servicos || [], desde: n.fidelidade_desde || '' }, modelos: n.modelos || {}, logo: n.logo_url || '', agendarPor: n.agendar_por || 'servico',
       sinal: { ativo: !!n.sinal_ativo, pct: n.sinal_pct || 50, pix: n.sinal_pix || '', prazo: n.sinal_prazo_min || 240, devolve: n.sinal_devolve_h ?? 24 } },
     papel: m.papel, lista: lista.map(x => ({ id: x.negocios.id, nome: x.negocios.nome, papel: x.papel })),
@@ -510,12 +509,11 @@ function cliStats(c) {
 const vipIds = () => S.clientes.map(c => [c.id, cliStats(c).tot]).sort((a, b) => b[1] - a[1]).slice(0, 3).filter(x => x[1] > 0).map(x => x[0]);
 
 /* ================= página inicial ================= */
-const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}">${p.id === 'profissional' ? '<span class="tag" style="align-self:flex-start">Recomendado</span>' : ''}<h3 style="margin-top:8px">${p.nome}</h3><div class="pr">${p.preco ? brl(p.preco) : 'Grátis'}${p.preco ? '<small> /mês</small>' : ''}</div><ul>${p.itens.map(i => `<li>${i}</li>`).join('')}</ul>${app ? (S.biz.plano === p.id ? '<span class="btn" aria-disabled="true">Plano atual</span>' : `<button class="btn p" data-act="plano" data-id="${p.id}">Escolher ${p.nome}</button>`) : `<a class="btn ${p.id === 'profissional' ? 'p' : ''}" href="#cadastro">${p.preco ? 'Testar grátis por 14 dias' : 'Começar grátis'}</a>`}</div>`;
+const planCard = (p, app) => `<div class="plan ${p.id === 'profissional' ? 'hl' : ''}">${p.id === 'profissional' ? '<span class="tag" style="align-self:flex-start">Recomendado</span>' : ''}<h3 style="margin-top:8px">${p.nome}</h3><div class="pr">${brl(p.preco)}<small> /mês</small></div><ul>${itensPlano(p).map(i => `<li>${i}</li>`).join('')}</ul>${app ? (S.biz.plano === p.id ? '<span class="btn" aria-disabled="true">Plano atual</span>' : `<button class="btn p" data-act="plano" data-id="${p.id}">Escolher ${p.nome}</button>`) : `<a class="btn ${p.id === 'profissional' ? 'p' : ''}" href="#cadastro">Testar grátis por 14 dias</a>`}</div>`;
 function renderLand() {
   $('#segs').innerHTML = Object.values(SEG).map(s => `<div class="seg"><b>${s.nome}</b><span>${s.ex}</span></div>`).join('');
   $('#feats').innerHTML = FEATS.map(([a, b]) => `<div class="feat"><b>${a}</b><span>${b}</span></div>`).join('');
-  const venda = PLANOS.some(p => p.fora); $('#plans-l').classList.toggle('dois', venda);
-  $('#plans-l').innerHTML = (venda ? planosVenda().map(p => ({ ...p, itens: itensPlano(p) })) : PLANOS).map(p => planCard(p, false)).join('');
+  $('#plans-l').innerHTML = planosVenda().map(p => planCard(p, false)).join('');
   $('#land-auth').innerHTML = user ? `<a class="btn s p" href="#painel">Abrir meu painel</a>` : `<a class="btn s" href="#entrar">Entrar</a> <a class="btn s p" href="#cadastro">Criar conta</a>`;
 }
 
@@ -544,7 +542,7 @@ function renderAuth(r) {
     return;
   }
   if (r === 'negocio') {
-    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você será o administrador e ganha 14 dias grátis${PLANOS.some(p => p.fora) ? ', com tudo liberado' : ' do plano Profissional'}.</p>
+    c.innerHTML = `<a class="logo a-mlogo" href="#inicio"><img src="logo.svg" alt=""><span>agenda<em>í</em></span></a><h2>Crie seu negócio</h2><p class="mut" style="margin-top:0">Você será o administrador e ganha 14 dias grátis, com todas as funções.</p>
     <form data-form="onb"><label for="o-nome">Nome do negócio</label><input id="o-nome" name="nome" required placeholder="Ex.: Studio Bella">
     <label for="o-logo">Logo <span class="mut" style="font-weight:400">(opcional)</span></label><div class="logo-up"><span class="logo-prev" id="o-prev" aria-hidden="true"></span><div><label class="btn s" for="o-logo">Escolher imagem<input id="o-logo" class="sr" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label><p class="mut" style="font-size:13px;margin:6px 0 0">Aparece no app e na sua página de agendamento, e vira o ícone quando instalar no celular.</p></div></div>
     <label for="o-tipo">Ramo</label><select id="o-tipo" name="tipo">${Object.entries(SEG).map(([k, s]) => `<option value="${k}">${s.nome}: ${s.ex}</option>`).join('')}</select>
@@ -1188,7 +1186,7 @@ function vAjustes() {
   <div class="acts" style="margin-top:14px"><button class="btn p">Salvar</button></div></form></div>
   ${boxSinal()}${boxFid()}${boxModelos()}${boxAuto()}
   <div class="box" id="aj-link"><h3 tabindex="-1">Link de agendamento</h3><p class="mut" style="margin-top:0;overflow-wrap:anywhere">${esc(linkPublico())}</p><button class="btn s" data-act="copylink">Copiar link</button></div>
-  ${S.ass ? boxPlano() : dono() ? `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2><p class="mut">O pagamento pelo app ainda não está disponível. Enquanto isso, seu teste continua liberado e nada é cobrado.</p><div class="plans">${PLANOS.map(p => planCard(p, true)).join('')}</div>` : ''}
+  ${S.ass ? boxPlano() : dono() ? boxPlanoOff() : ''}
   <div class="box" style="margin-top:24px" id="aj-conta"><h3 tabindex="-1">Conta</h3><p class="mut" style="margin-top:0">${esc(user?.email)}</p><div class="acts"><button class="btn" data-act="trocasenha">Trocar senha</button><button class="btn" data-act="sair">Sair</button></div></div>` + boxVersao() + boxExcluir();
 }
 
@@ -1694,7 +1692,7 @@ function mExcluirConta() {
 /* ================= assinatura =================
    S.ass = minha_assinatura() do banco; null enquanto a cobrança estiver desligada (aí o app fica como sempre foi).
    Quem decide se está liberado é o banco; aqui só se mostra. O pagamento acontece na página do Asaas. */
-const planoAss = id => PLANOS.find(p => p.id === id) || PLANOS[1];
+const planoAss = id => PLANOS.find(p => p.id === id) || PLANOS[0];
 const planosVenda = () => PLANOS.filter(p => p.preco > 0 && !p.fora);
 const itensPlano = p => [`Até ${p.pros} pessoas na equipe, contando você`, ...(p.id === 'equipe' ? [`Tudo o que o ${esc(planoAss('profissional').nome)} tem`] : ['Agenda e link de agendamento', 'Comandas, financeiro e cursos', 'Lembretes em um toque pelo WhatsApp', 'Sinal por Pix e cartão fidelidade'])];
 const diasAte = d => Math.round((parse(d) - parse(S.ass.hoje)) / 864e5);
@@ -1740,9 +1738,12 @@ function esperaPagto() {
   esperaPagto.t = setTimeout(ve, 1500);
 }
 const LS_ASS = 'agendai_assinando';   // o que já estava pago antes de abrir a página de pagamento
+const boxCortesia = n => `<div class="box"><b>Seu acesso está liberado</b><p class="mut" style="margin:4px 0 0">Você usa tudo, com até ${n} pessoas na equipe, e não paga nada.</p></div>`;
+// enquanto a cobrança está desligada: os dois planos, só para conhecer
+const boxPlanoOff = () => `<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2>${S.biz.cortesia ? boxCortesia(plano().pros) : `<p class="mut">Toda conta começa com 14 dias grátis. O pagamento pelo app ainda não está disponível: até lá, seu acesso continua liberado e nada é cobrado.</p><div class="plans dois">${planosVenda().map(p => planCard(p, true)).join('')}</div>`}`;
 function boxPlano() {
   const s = sitAss(), a = S.ass.assinatura, tit = '<h2 style="margin-top:10px" id="aj-plano" tabindex="-1">Plano de assinatura</h2>';
-  if (s.k === 'cortesia') return `${tit}<div class="box"><b>Seu acesso está liberado</b><p class="mut" style="margin:4px 0 0">Você usa tudo, com até ${S.ass.limite} pessoas na equipe, e não paga nada.</p></div>`;
+  if (s.k === 'cortesia') return tit + boxCortesia(S.ass.limite);
   if (s.k === 'teste') { const n = diasAte(s.ate); return `${tit}<p class="mut">Seu teste grátis vai até ${dBR(s.ate)}${n > 0 ? `, ${n === 1 ? 'falta 1 dia' : `faltam ${n} dias`}` : ', hoje'}. Depois disso o app fica pausado até você assinar, e nada é apagado. Assinando antes, você não perde os dias que faltam.</p>${boxEspera()}${doisPlanos()}`; }
   if (s.k === 'cancelada') return `${tit}<p class="mut">Assinatura cancelada: nada mais será cobrado. Você usa o app até ${dBR(s.ate)}. Se quiser continuar, assine de novo.</p>${boxEspera()}${doisPlanos()}`;
   const p = planoAss(a.plano), f = a.fatura, pags = S.ass.pagamentos || [];
